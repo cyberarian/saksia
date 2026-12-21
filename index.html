@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/saksia-mark.svg" />
+    <title>Saksia — Provenance &amp; Trust Verification</title>
+    <meta name="description" content="Open-standards provenance, citation integrity, CRediT authorship, AI delegation disclosure, and cryptographic verification for scientific and long-form documents." />
+    <meta property="og:title" content="Saksia — Provenance & Trust Verification" />
+    <meta property="og:description" content="Open-standards provenance, citation integrity, CRediT authorship, AI delegation disclosure, and cryptographic verification for scientific and long-form documents." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('saksia_theme');
+          if (saved !== 'light') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,6 @@
+{
+  "name": "VeriCite — Scientific Provenance & Trust Verification",
+  "description": "Open-standards provenance, citation integrity, CRediT authorship, AI delegation disclosure, and Ed25519 manifest verification for scientific and long-form documents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

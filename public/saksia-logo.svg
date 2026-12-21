@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 44" fill="none" role="img" aria-label="Saksia logo">
+  <!-- Manuscript Folio Mark -->
+  <path
+    d="M6 6.5C6 5.39543 6.89543 4.5 8 4.5H22.5L30.5 12.5V35.5C30.5 36.6046 29.6046 37.5 28.5 37.5H8C6.89543 37.5 6 36.6046 6 35.5V6.5Z"
+    fill="#111111"
+    stroke="#E5E5E5"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M22.5 4.5V12.5H30.5"
+    stroke="#E5E5E5"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="18" cy="23" r="7.5" fill="#00DC82" />
+  <path
+    d="M14.75 23.1L17.05 25.4L21.5 20.6"
+    stroke="#171717"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Wordmark -->
+  <text
+    x="41"
+    y="30"
+    fill="#FFFFFF"
+    font-family="Outfit, system-ui, sans-serif"
+    font-size="25"
+    font-weight="500"
+    letter-spacing="-0.025em"
+  >
+    Saksia
+  </text>
+</svg>
