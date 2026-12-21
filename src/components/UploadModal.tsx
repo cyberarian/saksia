@@ -136,8 +136,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </h2>
             <p className="text-xs text-neutral-500 dark:text-[#a1a1a1] mt-0.5">
               {t(
-                'Supports PDF, DOCX, Markdown, HTML, and JATS XML manuscripts',
-                'Mendukung naskah PDF, DOCX, Markdown, HTML, dan JATS XML',
+                'Accepts Word (.docx), PDF, Journal XML, HTML, Markdown, and text (up to 10 MB)',
+                'Menerima berkas Word (.docx), PDF, XML Jurnal, HTML, Markdown, dan teks (maks. 10 MB)',
               )}
             </p>
           </div>
@@ -208,8 +208,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 {base64Data
                   ? filename
                   : t(
-                      'Drop or select PDF, DOCX, Markdown, HTML, or JATS XML',
-                      'Seret atau pilih PDF, DOCX, Markdown, HTML, atau JATS XML',
+                      'Drop or select PDF, DOCX, JATS XML, HTML, Markdown, or TXT',
+                      'Seret atau pilih PDF, DOCX, JATS XML, HTML, Markdown, atau TXT',
                     )}
               </div>
               <div className="text-xs text-neutral-500 dark:text-[#737373] mt-1">
@@ -250,7 +250,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
           <div className="space-y-2">
             <div className="text-xs font-medium text-neutral-700 dark:text-[#d4d4d4]">
-              {t('Privacy & Sovereignty Parsing Mode', 'Mode Privasi & Kedaulatan Parsing')}
+              {t('Privacy Setting', 'Pengaturan Privasi')}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
@@ -264,12 +264,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               >
                 <div className="flex items-center gap-2 text-sm font-semibold text-neutral-950 dark:text-white">
                   <ShieldCheck className="w-4 h-4 text-[#00a663] dark:text-[#00dc82] shrink-0" />
-                  <span>{t('Local-Only Deterministic', 'Deterministik Lokal')}</span>
+                  <span>{t('Private Local Check', 'Pemeriksaan Lokal Privat')}</span>
                 </div>
                 <p className="text-xs text-neutral-600 dark:text-[#a1a1a1] mt-1">
                   {t(
-                    'Zero external LLM calls. Unpublished manuscripts stay strictly on your server (UU PDP compliant).',
-                    'Tanpa panggilan LLM eksternal. Naskah yang belum terbit tetap berada di peladen Anda (patuh UU PDP).',
+                    'No external AI calls. Unpublished drafts stay strictly on this server.',
+                    'Tanpa layanan AI eksternal. Draf belum terbit tetap berada di server ini.',
                   )}
                 </p>
               </button>
@@ -285,12 +285,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               >
                 <div className="flex items-center gap-2 text-sm font-semibold text-neutral-950 dark:text-white">
                   <Sparkles className="w-4 h-4 text-[#00a663] dark:text-[#00dc82] shrink-0" />
-                  <span>{t('AI-Assisted + PII Filter', 'Bantuan AI + Filter PII')}</span>
+                  <span>{t('AI-Assisted + Privacy Filter', 'Bantuan AI + Filter Privasi')}</span>
                 </div>
                 <p className="text-xs text-neutral-600 dark:text-[#a1a1a1] mt-1">
                   {t(
-                    'Redacts emails, NIK IDs, and phone numbers first, then extracts unstructured claims & citations.',
-                    'Menyensor email, NIK, dan nomor telepon terlebih dahulu, lalu mengekstrak klaim & sitasi tak terstruktur.',
+                    'Hides emails, ID numbers (NIK), phone numbers, and network addresses first.',
+                    'Menyembunyikan email, NIK, nomor telepon, dan alamat jaringan terlebih dahulu.',
                   )}
                 </p>
               </button>

@@ -51,11 +51,11 @@ export const ProvenanceInspectorPane: React.FC<ProvenanceInspectorPaneProps> = (
   const { pds_breakdown: pds } = doc;
 
   const tabs: Array<{ id: InspectorTab; label: string }> = [
-    { id: 'citations', label: `${t('Citations', 'Sitasi')} (${doc.citations.length})` },
-    { id: 'authorship', label: t('Authorship & AI', 'Penulis & AI') },
+    { id: 'citations', label: `${t('References', 'Referensi')} (${doc.citations.length})` },
+    { id: 'authorship', label: t('Authors & AI', 'Penulis & AI') },
     { id: 'indonesia', label: t('SINTA / Garuda', 'SINTA / Garuda') },
-    { id: 'manifest', label: t('Manifest & Sign', 'Manifes & Segel') },
-    { id: 'badge', label: t('Trust Badge', 'Lencana Kepercayaan') },
+    { id: 'manifest', label: t('Seal & Export', 'Segel & Ekspor') },
+    { id: 'badge', label: t('Trust Badge', 'Lencana') },
   ];
 
   return (
@@ -65,7 +65,7 @@ export const ProvenanceInspectorPane: React.FC<ProvenanceInspectorPaneProps> = (
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="text-xs font-medium text-neutral-500 dark:text-[#a1a1a1]">
-              {t('Provenance Density Score (4-Layer Audit)', 'Skor Kepadatan Provenans (Audit 4-Lapis)')}
+              {t('Manuscript Integrity Score', 'Skor Integritas Naskah')}
             </div>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-mono text-3xl font-semibold text-neutral-950 dark:text-white tabular-nums">
@@ -114,7 +114,7 @@ export const ProvenanceInspectorPane: React.FC<ProvenanceInspectorPaneProps> = (
             </div>
           </div>
           <div>
-            <div className="text-neutral-500 dark:text-[#a1a1a1]">{t('Signature', 'Tanda Tangan')}</div>
+            <div className="text-neutral-500 dark:text-[#a1a1a1]">{t('Approval Seal', 'Segel')}</div>
             <div className="font-mono font-semibold text-neutral-950 dark:text-white tabular-nums mt-0.5">
               {pds.cryptographicScore}/{pds.cryptographicMax}
             </div>
@@ -130,12 +130,12 @@ export const ProvenanceInspectorPane: React.FC<ProvenanceInspectorPaneProps> = (
               }`}
             >
               {pds.hasValidSignature
-                ? t('Ed25519 Valid', 'Ed25519 Sah')
+                ? t('Sealed', 'Tersegel')
                 : doc.signature_check.provenanceChanged
-                  ? t('Needs Re-Sign', 'Perlu Segel Ulang')
+                  ? t('Needs Re-Seal', 'Perlu Segel Ulang')
                   : doc.signature_check.tampered
-                    ? t('Tampered', 'Dimanipulasi')
-                    : t('Unsigned', 'Belum Disegel')}
+                    ? t('Changed', 'Berubah')
+                    : t('Not Sealed', 'Belum Disegel')}
             </div>
           </div>
         </div>

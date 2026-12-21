@@ -797,6 +797,8 @@ app.get('/api/indonesia/lookup', lookupLimiter, async (req, res) => {
     const issn = typeof req.query.issn === 'string' ? req.query.issn.trim().slice(0, 20) : '';
     const doi = typeof req.query.doi === 'string' ? req.query.doi.trim().slice(0, 180) : '';
     const indonesianOnly = req.query.idOnly === 'true' || req.query.idOnly === '1';
+    const rawLimit = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 15;
+    const limit = Number.isFinite(rawLimit) ? Math.min(25, Math.max(1, rawLimit)) : 15;
 
     if (!q && !issn && !doi) {
       res.status(400).json({ error: 'Provide at least one query parameter: q, issn, or doi.' });
@@ -808,6 +810,7 @@ app.get('/api/indonesia/lookup', lookupLimiter, async (req, res) => {
       issn,
       doi,
       indonesianOnly,
+      limit,
     });
     res.json(result);
   } catch (err) {

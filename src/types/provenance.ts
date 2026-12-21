@@ -364,11 +364,15 @@ export interface IndonesiaEcosystemStatus {
   liveRegistries: {
     openAlexSources: boolean;
     doaj: boolean;
+    crossrefJournals?: boolean;
   };
 }
 
+export type JournalRegistrySource = 'OpenAlex' | 'DOAJ' | 'Crossref';
+
 export interface IndonesianJournalMatch {
-  source: 'OpenAlex' | 'DOAJ';
+  source: JournalRegistrySource;
+  sources?: JournalRegistrySource[];
   title: string;
   publisher: string;
   countryCode: string;
@@ -381,6 +385,7 @@ export interface IndonesianJournalMatch {
   worksCount: number | null;
   citedByCount: number | null;
   homepageUrl: string;
+  matchScore?: number;
   portalLinks: {
     sinta: string;
     garuda: string;
@@ -406,8 +411,17 @@ export interface IndonesianLookupResult {
   query: string;
   issn: string;
   doi: string;
+  resolvedFromDoi?: {
+    doi: string;
+    journalTitle: string;
+    articleTitle: string;
+    issnList: string[];
+  } | null;
+  totalCandidates?: number;
+  mergedMatches?: IndonesianJournalMatch[];
   openAlexMatches: IndonesianJournalMatch[];
   doajMatches: IndonesianJournalMatch[];
+  crossrefMatches?: IndonesianJournalMatch[];
   institutionalResults: InstitutionalApiResult[];
   portalLinks: {
     sintaJournals: string;

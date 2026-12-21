@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookOpenCheck, Check, Copy, FileCode2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookOpenCheck } from 'lucide-react';
 import { useLanguage } from './i18n/LanguageContext';
 import { AboutView } from './components/AboutView';
 import { ArchiveLedgerView } from './components/ArchiveLedgerView';
 import { DocumentReaderPane } from './components/DocumentReaderPane';
+import { HeroEditorialPanel, QuickJournalChecker } from './components/HeroEditorialPanel';
 import { LanguageToggle } from './components/LanguageToggle';
 import { ThemeToggle } from './components/ThemeToggle';
 import {
@@ -47,8 +48,6 @@ export default function App() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('citations');
   const [highlightedMarker, setHighlightedMarker] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [heroCodeTab, setHeroCodeTab] = useState<'manifest' | 'api'>('manifest');
-  const [copiedCmd, setCopiedCmd] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(
     null,
   );
@@ -239,8 +238,8 @@ export default function App() {
     setActiveDoc(data.document);
     showNotice(
       t(
-        `Created v${data.document.version} linked via prov:wasRevisionOf.`,
-        `Versi v${data.document.version} dibuat dan ditautkan melalui prov:wasRevisionOf.`,
+        `Created draft v${data.document.version} linked to the previous version.`,
+        `Draf v${data.document.version} dibuat dan ditautkan ke versi sebelumnya.`,
       ),
     );
   };
@@ -343,8 +342,8 @@ export default function App() {
     if (!updated) return;
     showNotice(
       t(
-        'Ed25519 manifest signed and SHA-256 digest sealed.',
-        'Manifes Ed25519 ditandatangani dan digest SHA-256 disegel.',
+        'Approval seal applied and document snapshot locked.',
+        'Segel persetujuan dipasang dan cuplikan dokumen dikunci.',
       ),
     );
   };
@@ -382,33 +381,24 @@ export default function App() {
     );
   };
 
-  const manifestSnippet = `{
-  "@context": "https://w3id.org/ro/crate/1.1/context",
-  "conformsTo": "https://w3id.org/ro/crate/1.1",
-  "trustLayers": {
-    "authorship": ["ORCID", "ROR", "CRediT-14"],
-    "aiDisclosure": ["ICMJE", "COPE", "GAIDeT"],
-    "citations": ["Crossref", "OpenAlex", "arXiv"],
-    "integrity": "Ed25519 + SHA-256"
-  },
-  "prov:wasRevisionOf": "urn:saksia:revision-lineage"
-}`;
-
-  const apiSnippet = `# No API keys required for citation cross-checking
-POST /api/documents/ingest
-POST /api/documents/:id/verify-citations
-POST /api/documents/:id/sign
-GET  /api/documents/:id/verify-signature
-GET  /api/documents/:id/export-crate
-
-# Live public scholarly lookups
-GET  /api/lookup/orcid/:orcid
-GET  /api/lookup/ror?q=institution`;
-
-  const copyCommand = async () => {
-    await navigator.clipboard.writeText('POST /api/documents/:id/verify-citations');
-    setCopiedCmd(true);
-    setTimeout(() => setCopiedCmd(false), 1800);
+  const handleIngested = async (
+    docId: string,
+    meta: { engine: string; redactions: number },
+  ) => {
+    await fetchDocumentList();
+    setSelectedDocId(docId);
+    setActiveView('workbench');
+    setInspectorTab('citations');
+    showNotice(
+      t(
+        `Manuscript ready for review${
+          meta.redactions > 0 ? ` (${meta.redactions} personal details hidden before reading)` : ''
+        }.`,
+        `Naskah siap ditinjau${
+          meta.redactions > 0 ? ` (${meta.redactions} data pribadi disembunyikan sebelum diproses)` : ''
+        }.`,
+      ),
+    );
   };
 
   return (
@@ -424,9 +414,9 @@ GET  /api/lookup/ror?q=institution`;
         {(
           [
             { id: 'workbench', label: t('Workbench', 'Meja Kerja') },
-            { id: 'ledger', label: t('Archive Ledger', 'Buku Arsip') },
+            { id: 'ledger', label: t('Journal Archive', 'Arsip Jurnal') },
             { id: 'verify', label: t('Public Verify', 'Verifikasi Publik') },
-            { id: 'standards', label: t('Standards', 'Standar') },
+            { id: 'standards', label: t('How It Works', 'Cara Kerja') },
             { id: 'about', label: t('About', 'Tentang') },
           ] as const
         ).map((item) => (
@@ -452,11 +442,11 @@ GET  /api/lookup/ror?q=institution`;
             <span className="font-medium text-neutral-900 dark:text-[#e5e5e5]">Saksia</span>
             <span aria-hidden="true" className="mx-1.5">/</span>
             <span className="text-neutral-600 dark:text-[#a1a1a1]">
-              {activeView === 'workbench' && t('Provenance Workbench', 'Meja Kerja Provenans')}
-              {activeView === 'ledger' && t('Archive Ledger (FTS5)', 'Buku Arsip (FTS5)')}
-              {activeView === 'verify' && t('Public Verification Certificate', 'Sertifikat Verifikasi Publik')}
-              {activeView === 'standards' && t('Open Standards & Brand', 'Standar Terbuka & Identitas')}
-              {activeView === 'about' && t('About & Maintainer', 'Tentang & Pengelola')}
+              {activeView === 'workbench' && t('Editorial Review Desk', 'Meja Kerja Redaksi')}
+              {activeView === 'ledger' && t('Journal Archive', 'Arsip Jurnal')}
+              {activeView === 'verify' && t('Verification Certificate', 'Sertifikat Verifikasi')}
+              {activeView === 'standards' && t('How It Works & Standards', 'Cara Kerja & Standar')}
+              {activeView === 'about' && t('About Saksia', 'Tentang Saksia')}
             </span>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -529,14 +519,17 @@ GET  /api/lookup/ror?q=institution`;
               </div>
             ) : !activeDoc ? (
               <div className="py-10 lg:py-16 space-y-14">
-                {/* Nuxt-inspired Two-Column Hero: Display Headline + Code Window */}
+                {/* Editorial Two-Column Hero: Plain-Language Mission + Direct Manuscript Dropzone */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-                  <div className="lg:col-span-7 space-y-6">
-                    <div className="text-xs font-mono font-medium text-[#008a52] dark:text-[#75edae] bg-[#e6fbf2] dark:bg-[#091f16] border border-[#9be9c6] dark:border-[#083e28] rounded-[6px] inline-block px-2.5 py-1">
-                      {t('W3C PROV-O · RO-Crate 1.1 · Ed25519', 'W3C PROV-O · RO-Crate 1.1 · Ed25519')}
+                  <div className="lg:col-span-6 space-y-6">
+                    <div className="text-xs font-medium text-[#008a52] dark:text-[#00dc82]">
+                      {t(
+                        'Editorial Integrity Check · SINTA · ARJUNA · GARUDA',
+                        'Pemeriksaan Integritas Jurnal · SINTA · ARJUNA · GARUDA',
+                      )}
                     </div>
 
-                    <h1 className="font-display text-4xl sm:text-5xl lg:text-[56px] font-medium leading-[1.06] tracking-[-0.025em] text-neutral-950 dark:text-white">
+                    <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium leading-[1.07] tracking-[-0.025em] text-neutral-950 dark:text-white text-balance">
                       <span className="block">
                         {t('Verify Every Claim.', 'Verifikasi Setiap Klaim.')}
                       </span>
@@ -547,8 +540,8 @@ GET  /api/lookup/ror?q=institution`;
 
                     <p className="text-base lg:text-lg text-neutral-600 dark:text-[#a1a1a1] leading-relaxed max-w-xl">
                       {t(
-                        'Upload a PDF, DOCX, Markdown, HTML, or JATS XML manuscript to cross-check citations across Crossref, OpenAlex, and arXiv—with zero API keys—record CRediT roles and AI disclosures, and sign tamper-evident manifests.',
-                        'Unggah naskah PDF, DOCX, Markdown, HTML, atau JATS XML untuk memeriksa silang sitasi di Crossref, OpenAlex, dan arXiv—tanpa kunci API—mencatat peran CRediT dan delegasi AI, serta menyegel manifes anti-manipulasi.',
+                        'Upload your Word, PDF, or journal XML manuscript—we keep its original layout intact. Check references against Crossref and DOAJ, review author roles and AI disclosures, and download a shareable audit certificate.',
+                        'Unggah naskah Word, PDF, atau XML jurnal—tata letak aslinya tetap terjaga. Periksa daftar pustaka di Crossref dan DOAJ, rapikan peran penulis serta pernyataan AI, lalu unduh sertifikat audit siap bagikan.',
                       )}
                     </p>
 
@@ -567,102 +560,61 @@ GET  /api/lookup/ror?q=institution`;
                         className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-neutral-900 dark:text-[#e5e5e5] bg-neutral-100 dark:bg-[#171717] border border-neutral-300 dark:border-[#404040] hover:bg-neutral-200/70 dark:hover:bg-[#222222] rounded-[6px] transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <BookOpenCheck className="w-4 h-4" />
-                        <span>{t('Explore Standards', 'Lihat Standar')}</span>
+                        <span>{t('How It Works', 'Cara Kerja')}</span>
                       </button>
                     </div>
 
-                    {/* Nuxt-style Command Bar */}
-                    <div className="inline-flex items-center gap-3 max-w-full px-3.5 py-2 bg-neutral-50 dark:bg-[#111111] border border-neutral-300 dark:border-[#404040] rounded-[6px]">
-                      <span className="font-mono text-xs text-neutral-400 dark:text-[#737373] select-none">$</span>
-                      <code className="font-mono text-xs text-neutral-800 dark:text-[#e5e5e5] truncate">
-                        POST /api/documents/:id/verify-citations
-                      </code>
-                      <button
-                        type="button"
-                        onClick={copyCommand}
-                        aria-label={t('Copy endpoint', 'Salin endpoint')}
-                        className="p-1 text-neutral-500 dark:text-[#a1a1a1] hover:text-neutral-950 dark:hover:text-white rounded-[4px] cursor-pointer shrink-0"
-                      >
-                        {copiedCmd ? (
-                          <Check className="w-3.5 h-3.5 text-[#00a663] dark:text-[#00dc82]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                    {/* Live Journal / ISSN Quick Checker */}
+                    <div className="pt-2 space-y-2.5">
+                      <QuickJournalChecker />
+                      <p className="text-xs text-neutral-500 dark:text-[#737373]">
+                        {t(
+                          'No account or API key required · Unpublished drafts stay private · English & Bahasa Indonesia',
+                          'Tanpa akun atau kunci API · Draf belum terbit tetap privat · Bahasa Indonesia & Inggris',
                         )}
-                      </button>
+                      </p>
                     </div>
                   </div>
 
-                  {/* Hero Code Window */}
-                  <div className="lg:col-span-5">
-                    <div className="bg-[#111111] border border-[#262626] rounded-[12px] overflow-hidden">
-                      <div className="px-4 py-2.5 border-b border-[#262626] bg-[#0f0f0f] flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setHeroCodeTab('manifest')}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono rounded-[6px] transition-colors cursor-pointer ${
-                              heroCodeTab === 'manifest'
-                                ? 'bg-[#171717] text-white border border-[#404040]'
-                                : 'text-[#a1a1a1] border border-transparent hover:text-white'
-                            }`}
-                          >
-                            <FileCode2 className="w-3.5 h-3.5 text-[#00dc82]" />
-                            <span>ro-crate-metadata.json</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setHeroCodeTab('api')}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono rounded-[6px] transition-colors cursor-pointer ${
-                              heroCodeTab === 'api'
-                                ? 'bg-[#171717] text-white border border-[#404040]'
-                                : 'text-[#a1a1a1] border border-transparent hover:text-white'
-                            }`}
-                          >
-                            <ShieldCheck className="w-3.5 h-3.5 text-[#00dc82]" />
-                            <span>endpoints</span>
-                          </button>
-                        </div>
-                      </div>
-                      <pre className="p-5 text-[12.5px] font-mono leading-[1.65] text-[#e5e5e5] overflow-x-auto">
-                        {heroCodeTab === 'manifest' ? manifestSnippet : apiSnippet}
-                      </pre>
-                    </div>
+                  {/* Direct Manuscript Dropzone & Plain-Language Checklist */}
+                  <div className="lg:col-span-6">
+                    <HeroEditorialPanel onIngested={handleIngested} />
                   </div>
                 </div>
 
-                {/* 4-Column Hairline Feature Grid */}
+                {/* 4-Column Hairline Feature Grid (Matches 45 + 25 + 15 + 15 Scoring) */}
                 <div className="border-t border-neutral-200 dark:border-[#262626] pt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                   {[
                     {
-                      index: '01',
-                      title: t('CRediT & ORCID', 'CRediT & ORCID'),
+                      index: t('01. References · 45 pts', '01. Referensi · 45 poin'),
+                      title: t('Citations & Journals', 'Sitasi & Jurnal'),
                       desc: t(
-                        '14-role authorship attribution verified against public ORCID and ROR registries.',
-                        'Atribusi 14 peran penulis yang terverifikasi melalui registri publik ORCID dan ROR.',
+                        'Cross-checks cited papers in Crossref, OpenAlex, and arXiv, plus Indonesian journal checks via DOAJ, SINTA, ARJUNA, and GARUDA.',
+                        'Memeriksa rujukan di Crossref, OpenAlex, dan arXiv, serta cek jurnal Indonesia melalui DOAJ, SINTA, ARJUNA, dan GARUDA.',
                       ),
                     },
                     {
-                      index: '02',
-                      title: t('AI Delegation Log', 'Log Delegasi AI'),
+                      index: t('02. Authors · 25 pts', '02. Penulis · 25 poin'),
+                      title: t('Roles & ORCID Profiles', 'Peran & Profil ORCID'),
                       desc: t(
-                        'ICMJE, COPE, GAIDeT, and DIKTI/BRIN disclosure statements generated in EN & ID.',
-                        'Pernyataan pengungkapan ICMJE, COPE, GAIDeT, dan DIKTI/BRIN dalam EN & ID.',
+                        'Records each author’s contribution roles clearly and confirms ORCID author IDs and institutional affiliations.',
+                        'Mencatat pembagian peran setiap penulis secara jelas serta mengonfirmasi ID ORCID dan afiliasi institusi.',
                       ),
                     },
                     {
-                      index: '03',
-                      title: t('Live Citation Audit', 'Audit Sitasi Langsung'),
+                      index: t('03. Transparency · 15 pts', '03. Transparansi · 15 poin'),
+                      title: t('AI Use Statements', 'Pernyataan Penggunaan AI'),
                       desc: t(
-                        'Real-time verification via Crossref, OpenAlex, and arXiv with zero API keys needed.',
-                        'Verifikasi langsung ke Crossref, OpenAlex, dan arXiv tanpa perlu kunci API.',
+                        'Documents how AI tools assisted writing or editing and prepares ready-to-paste statements in English and Indonesian.',
+                        'Mencatat bantuan alat AI dalam penulisan atau penyuntingan dan menyiapkan pernyataan siap tempel dalam EN & ID.',
                       ),
                     },
                     {
-                      index: '04',
-                      title: t('Ed25519 RO-Crate', 'RO-Crate Ed25519'),
+                      index: t('04. Trust · 15 pts', '04. Kepercayaan · 15 poin'),
+                      title: t('Approval Seal & Archive', 'Segel & Paket Arsip'),
                       desc: t(
-                        'SHA-256 tamper detection, prov:wasRevisionOf lineage, and printable ZIP exports.',
-                        'Deteksi manipulasi SHA-256, silsilah revisi, dan ekspor ZIP arsip mandiri.',
+                        'Locks the approved version, tracks draft history, flags later edits, and exports a readable audit report with QR code.',
+                        'Mengunci versi yang disetujui, melacak riwayat revisi, menandai perubahan, dan mengekspor laporan audit ber-QR.',
                       ),
                     },
                   ].map((item) => (
@@ -770,12 +722,16 @@ GET  /api/lookup/ror?q=institution`;
               {t('Maintained by Adnuri Mohamidi', 'Dikelola oleh Adnuri Mohamidi')}
             </button>
           </div>
-          <div className="flex items-center gap-4 font-mono text-[11px]">
-            <span>W3C PROV-O · RO-Crate 1.1</span>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-[#737373]">
+            <span>{t('Open scholarly standards', 'Standar ilmiah terbuka')}</span>
             <span aria-hidden="true">·</span>
-            <span>ORCID / ROR / CRediT</span>
-            <span aria-hidden="true">·</span>
-            <span>Ed25519 + SHA-256</span>
+            <button
+              type="button"
+              onClick={() => navigateTo('standards')}
+              className="hover:text-[#008a52] dark:hover:text-[#00dc82] hover:underline cursor-pointer"
+            >
+              {t('Technical Specs (For IT Teams)', 'Spesifikasi Teknis (Tim IT)')}
+            </button>
           </div>
         </div>
       </footer>
@@ -783,22 +739,7 @@ GET  /api/lookup/ror?q=institution`;
       <UploadModal
         isOpen={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        onIngested={async (docId, meta) => {
-          await fetchDocumentList();
-          setSelectedDocId(docId);
-          setActiveView('workbench');
-          setInspectorTab('citations');
-          showNotice(
-            t(
-              `Manuscript ingested via ${meta.engine}${
-                meta.redactions > 0 ? ` (${meta.redactions} PII items redacted)` : ''
-              }.`,
-              `Naskah diproses melalui ${meta.engine}${
-                meta.redactions > 0 ? ` (${meta.redactions} butir PII disensor)` : ''
-              }.`,
-            ),
-          );
-        }}
+        onIngested={handleIngested}
       />
     </div>
   );

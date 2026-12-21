@@ -101,7 +101,7 @@ export const TrustBadgeTab: React.FC<TrustBadgeTabProps> = ({
       <div className="p-4 border border-neutral-200 dark:border-[#262626] rounded-[8px] bg-neutral-50/40 dark:bg-[#0a0a0a] space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-neutral-950 dark:text-white">
-            {t('Embeddable HTML Trust Widget', 'Widget Kepercayaan HTML Siap Semat')}
+            {t('Website Badge (For Journal Managers)', 'Lencana Situs Web (Untuk Pengelola Jurnal)')}
           </h3>
           <button
             type="button"
@@ -109,13 +109,13 @@ export const TrustBadgeTab: React.FC<TrustBadgeTabProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-[#e5e5e5] bg-neutral-100 dark:bg-[#171717] border border-neutral-300 dark:border-[#404040] hover:bg-neutral-200 dark:hover:bg-[#222222] rounded-[6px] cursor-pointer"
           >
             {copiedEmbed ? <Check className="w-3.5 h-3.5 text-[#00a663] dark:text-[#00dc82]" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedEmbed ? t('Copied Snippet', 'Tersalin') : t('Copy HTML', 'Salin HTML')}</span>
+            <span>{copiedEmbed ? t('Copied Snippet', 'Tersalin') : t('Copy Embed Code', 'Salin Kode')}</span>
           </button>
         </div>
         <p className="text-xs text-neutral-500 dark:text-[#a1a1a1]">
           {t(
-            'Place on journal article landing pages to link readers directly to the live status & citation audit.',
-            'Pasang di halaman artikel jurnal agar pembaca dapat memeriksa status langsung & audit sitasi.',
+            'Paste this code on the article landing page. The badge shows the score at copy time and links readers to the live certificate.',
+            'Tempelkan kode ini di halaman artikel jurnal. Lencana menampilkan skor saat disalin dan membuka sertifikat langsung.',
           )}
         </p>
         <pre className="text-[11px] font-mono bg-[#111111] text-[#e5e5e5] border border-[#262626] p-3 rounded-[8px] overflow-x-auto">

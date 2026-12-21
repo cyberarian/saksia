@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   FileKey2,
@@ -36,6 +37,7 @@ export const ManifestSignTab: React.FC<ManifestSignTabProps> = ({
   const [govStatus, setGovStatus] = useState<DocumentStatus>(doc.status);
   const [govReason, setGovReason] = useState(doc.status_reason);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [showRawJson, setShowRawJson] = useState(false);
 
   useEffect(() => {
     setGovStatus(doc.status);
@@ -79,7 +81,7 @@ export const ManifestSignTab: React.FC<ManifestSignTabProps> = ({
               <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-[#fdc700] shrink-0" />
             )}
             <h3 className="text-sm font-semibold text-neutral-950 dark:text-white">
-              {t('Ed25519 Manifest & SHA-256 Digest', 'Manifes Ed25519 & Digest SHA-256')}
+              {t('Digital Approval Seal', 'Segel Persetujuan Digital')}
             </h3>
           </div>
           <button
@@ -153,10 +155,10 @@ export const ManifestSignTab: React.FC<ManifestSignTabProps> = ({
             <FileKey2 className="w-3.5 h-3.5" />
             <span>
               {isSigning
-                ? t('Signing...', 'Menyegel...')
+                ? t('Sealing...', 'Menyegel...')
                 : doc.manifest
-                  ? t('Re-Sign Manifest', 'Segel Ulang Manifes')
-                  : t('Sign & Publish Manifest', 'Segel & Terbitkan Manifes')}
+                  ? t('Re-Seal Document', 'Segel Ulang Dokumen')
+                  : t('Apply Approval Seal', 'Pasang Segel Persetujuan')}
             </span>
           </button>
         </div>
@@ -215,7 +217,7 @@ export const ManifestSignTab: React.FC<ManifestSignTabProps> = ({
           <div className="flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-neutral-500 dark:text-[#a1a1a1]" />
             <h3 className="text-sm font-semibold text-neutral-950 dark:text-white">
-              {t('Provenance Lineage (prov:wasRevisionOf)', 'Silsilah Provenans (prov:wasRevisionOf)')}
+              {t('Revision History', 'Riwayat Revisi')}
             </h3>
           </div>
           <div className="divide-y divide-neutral-200 dark:divide-[#262626] border border-neutral-200 dark:border-[#262626] rounded-[6px] overflow-hidden">
@@ -261,46 +263,65 @@ export const ManifestSignTab: React.FC<ManifestSignTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-neutral-950 dark:text-white">
-              W3C PROV &amp; RO-Crate 1.1 JSON-LD
+              {t('Shareable Archive Package', 'Paket Arsip Siap Bagikan')}
             </h3>
             <p className="text-xs text-neutral-500 dark:text-[#737373]">
               {t(
-                'Self-contained archival bundle aligned with ISO 15489 / 23081',
-                'Bundel arsip mandiri sesuai standar ISO 15489 / 23081',
+                'Includes the original file, extracted text (Word/PDF), printable audit report with QR code, and archival records',
+                'Berisi berkas asli, teks ekstrak (Word/PDF), laporan audit cetak ber-QR, dan catatan arsip standar',
               )}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {doc.manifest && (
-              <button
-                type="button"
-                onClick={handleCopyJson}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-800 dark:text-[#e5e5e5] bg-white dark:bg-[#171717] border border-neutral-300 dark:border-[#404040] hover:bg-neutral-100 dark:hover:bg-[#222222] rounded-[6px] cursor-pointer"
-              >
-                {copiedJson ? <Check className="w-3.5 h-3.5 text-[#00a663] dark:text-[#00dc82]" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedJson ? t('Copied', 'Tersalin') : t('Copy JSON-LD', 'Salin JSON-LD')}</span>
-              </button>
-            )}
             <a
               href={`/api/documents/${encodeURIComponent(doc.id)}/export-crate`}
               download
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white dark:text-[#171717] bg-[#171717] dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-[6px] whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{t('Export RO-Crate (.zip)', 'Ekspor RO-Crate (.zip)')}</span>
+              <span>{t('Download Archive (.zip)', 'Unduh Arsip (.zip)')}</span>
             </a>
           </div>
         </div>
 
         {doc.manifest ? (
-          <pre className="text-[11px] font-mono leading-relaxed bg-[#111111] text-[#e5e5e5] border border-[#262626] p-3.5 rounded-[8px] overflow-x-auto max-h-64">
-            {doc.manifest.jsonld_manifest}
-          </pre>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRawJson((v) => !v)}
+                aria-expanded={showRawJson}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 dark:text-[#a1a1a1] hover:text-neutral-950 dark:hover:text-white cursor-pointer"
+              >
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showRawJson ? 'rotate-180' : ''}`} />
+                <span>
+                  {showRawJson
+                    ? t('Hide technical record (JSON-LD)', 'Sembunyikan catatan teknis (JSON-LD)')
+                    : t('Show technical record (For IT / Archivists)', 'Lihat catatan teknis (Tim IT / Arsiparis)')}
+                </span>
+              </button>
+              {showRawJson && (
+                <button
+                  type="button"
+                  onClick={handleCopyJson}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-[#e5e5e5] bg-white dark:bg-[#171717] border border-neutral-300 dark:border-[#404040] hover:bg-neutral-100 dark:hover:bg-[#222222] rounded-[6px] cursor-pointer"
+                >
+                  {copiedJson ? <Check className="w-3.5 h-3.5 text-[#00a663] dark:text-[#00dc82]" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedJson ? t('Copied', 'Tersalin') : t('Copy JSON', 'Salin JSON')}</span>
+                </button>
+              )}
+            </div>
+            {showRawJson && (
+              <pre className="text-[11px] font-mono leading-relaxed bg-[#111111] text-[#e5e5e5] border border-[#262626] p-3.5 rounded-[8px] overflow-x-auto max-h-64">
+                {doc.manifest.jsonld_manifest}
+              </pre>
+            )}
+          </div>
         ) : (
           <div className="p-4 text-xs text-neutral-600 dark:text-[#a1a1a1] bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#262626] rounded-[6px]">
             {t(
-              'Sign this manuscript above to generate its cryptographic W3C PROV + RO-Crate JSON-LD manifest.',
-              'Tandatangani naskah ini di atas untuk menghasilkan manifes kriptografis W3C PROV + RO-Crate JSON-LD.',
+              'Apply the approval seal above to lock this version before exporting a final archive package.',
+              'Pasang segel persetujuan di atas untuk mengunci versi ini sebelum mengekspor paket arsip akhir.',
             )}
           </div>
         )}

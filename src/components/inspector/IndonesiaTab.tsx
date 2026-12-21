@@ -14,53 +14,55 @@ interface IndonesiaTabProps {
   doc: DocumentDetail;
 }
 
-const ISSN_INPUT_RE = /^\d{4}-\d{3}[\dX]$/i;
+const ISSN_INPUT_RE = /^(?:\d{4}-\d{3}[\dX]|\d{7}[\dX])$/i;
 
 const JournalCard: React.FC<{ match: IndonesianJournalMatch; t: (en: string, id: string) => string }> = ({
   match,
   t,
-}) => (
-  <div className="p-3 bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#262626] rounded-[6px] space-y-1.5">
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-neutral-950 dark:text-white leading-snug">
-          {match.title}
-        </div>
-        {(match.publisher || match.countryCode) && (
-          <div className="text-[11px] text-neutral-500 dark:text-[#a1a1a1] truncate mt-0.5">
-            {[match.publisher, match.countryCode].filter(Boolean).join(' · ')}
+}) => {
+  const sourceLabel = (match.sources && match.sources.length > 0 ? match.sources : [match.source]).join(' + ');
+  return (
+    <div className="p-3 bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#262626] rounded-[6px] space-y-1.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-neutral-950 dark:text-white leading-snug">
+            {match.title}
           </div>
+          {(match.publisher || match.countryCode) && (
+            <div className="text-[11px] text-neutral-500 dark:text-[#a1a1a1] truncate mt-0.5">
+              {[match.publisher, match.countryCode].filter(Boolean).join(' · ')}
+            </div>
+          )}
+        </div>
+        <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] border border-neutral-200 dark:border-[#262626] bg-neutral-50 dark:bg-[#0a0a0a] text-neutral-700 dark:text-[#d4d4d4] shrink-0">
+          {sourceLabel}
+          {match.isIndonesian ? ' · ID' : ''}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-neutral-600 dark:text-[#a1a1a1] tabular-nums">
+        {match.issnList.length > 0 && <span>ISSN: {match.issnList.join(', ')}</span>}
+        {match.isOpenAccess && (
+          <span className="text-[#006b40] dark:text-[#00dc82]">Open Access</span>
+        )}
+        {match.isInDoaj && (
+          <span className="text-[#006b40] dark:text-[#00dc82]">DOAJ</span>
+        )}
+        {match.license && <span>{match.license}</span>}
+        {match.hasApc !== null && (
+          <span>{match.hasApc ? 'APC' : t('No APC', 'Tanpa APC')}</span>
+        )}
+        {match.worksCount !== null && (
+          <span>
+            {match.worksCount.toLocaleString()} {t('works', 'karya')}
+          </span>
+        )}
+        {match.citedByCount !== null && (
+          <span>
+            {match.citedByCount.toLocaleString()} {t('cited', 'sitasi')}
+          </span>
         )}
       </div>
-      <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] border border-neutral-200 dark:border-[#262626] bg-neutral-50 dark:bg-[#0a0a0a] text-neutral-700 dark:text-[#d4d4d4] shrink-0">
-        {match.source}
-        {match.isIndonesian ? ' · ID' : ''}
-      </span>
-    </div>
-
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-neutral-600 dark:text-[#a1a1a1] tabular-nums">
-      {match.issnList.length > 0 && <span>ISSN: {match.issnList.join(', ')}</span>}
-      {match.isOpenAccess && (
-        <span className="text-[#006b40] dark:text-[#00dc82]">Open Access</span>
-      )}
-      {match.isInDoaj && (
-        <span className="text-[#006b40] dark:text-[#00dc82]">DOAJ</span>
-      )}
-      {match.license && <span>{match.license}</span>}
-      {match.hasApc !== null && (
-        <span>{match.hasApc ? 'APC' : t('No APC', 'Tanpa APC')}</span>
-      )}
-      {match.worksCount !== null && (
-        <span>
-          {match.worksCount.toLocaleString()} {t('works', 'karya')}
-        </span>
-      )}
-      {match.citedByCount !== null && (
-        <span>
-          {match.citedByCount.toLocaleString()} {t('cited', 'sitasi')}
-        </span>
-      )}
-    </div>
 
     <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-medium">
       <a
@@ -103,7 +105,8 @@ const JournalCard: React.FC<{ match: IndonesianJournalMatch; t: (en: string, id:
       )}
     </div>
   </div>
-);
+  );
+};
 
 export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
   const { t } = useLanguage();
@@ -143,9 +146,8 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
     setAuditError(null);
   }, [doc.id]);
 
-  const handleLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = query.trim();
+  const executeLookup = async (rawQuery: string, onlyIndonesian: boolean) => {
+    const trimmed = rawQuery.trim();
     if (!trimmed) return;
     setLookupLoading(true);
     setLookupError(null);
@@ -158,7 +160,8 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
       } else {
         params.set('q', trimmed);
       }
-      if (idOnly) params.set('idOnly', 'true');
+      if (onlyIndonesian) params.set('idOnly', 'true');
+      params.set('limit', '15');
 
       const res = await fetch(`/api/indonesia/lookup?${params.toString()}`);
       const data = await res.json();
@@ -172,6 +175,11 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
     } finally {
       setLookupLoading(false);
     }
+  };
+
+  const handleLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeLookup(query, idOnly);
   };
 
   const handleRunDocumentAudit = async () => {
@@ -241,8 +249,8 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
             </h3>
             <p className="text-xs text-neutral-500 dark:text-[#a1a1a1]">
               {t(
-                'SINTA, ARJUNA & GARUDA connectors paired with live OpenAlex & DOAJ verification',
-                'Konektor SINTA, ARJUNA & GARUDA dengan verifikasi langsung OpenAlex & DOAJ',
+                'SINTA, ARJUNA & GARUDA connectors paired with live DOAJ, OpenAlex & Crossref verification',
+                'Konektor SINTA, ARJUNA & GARUDA dengan verifikasi langsung DOAJ, OpenAlex & Crossref',
               )}
             </p>
           </div>
@@ -305,8 +313,8 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
 
         <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-[#737373]">
           {t(
-            'SINTA, ARJUNA, and GARUDA restrict unauthenticated REST access. Live journal metadata is queried directly from OpenAlex and DOAJ (no API key required), with direct links to official Kemdiktisaintek portals. Institutional API keys can be configured server-side via environment variables.',
-            'SINTA, ARJUNA, dan GARUDA membatasi akses REST tanpa otorisasi. Metadata jurnal aktif diambil langsung dari OpenAlex dan DOAJ (tanpa kunci API), dilengkapi tautan resmi portal Kemdiktisaintek. Kredensial API institusi dapat dikonfigurasi di server melalui variabel lingkungan.',
+            'SINTA, ARJUNA, and GARUDA restrict unauthenticated REST access. Live journal metadata is queried directly from DOAJ, OpenAlex, and Crossref Journals (no API key required), with direct links to official Kemdiktisaintek portals. Institutional API keys can be configured server-side via environment variables.',
+            'SINTA, ARJUNA, dan GARUDA membatasi akses REST tanpa otorisasi. Metadata jurnal aktif diambil langsung dari DOAJ, OpenAlex, dan Crossref Journals (tanpa kunci API), dilengkapi tautan resmi portal Kemdiktisaintek. Kredensial API institusi dapat dikonfigurasi di server melalui variabel lingkungan.',
           )}
         </p>
       </div>
@@ -321,7 +329,13 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
             <input
               type="checkbox"
               checked={idOnly}
-              onChange={(e) => setIdOnly(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setIdOnly(next);
+                if (lookupResult && query.trim()) {
+                  void executeLookup(query, next);
+                }
+              }}
               className="accent-[#00dc82]"
             />
             <span>{t('Indonesia only (ID)', 'Khusus Indonesia (ID)')}</span>
@@ -416,23 +430,58 @@ export const IndonesiaTab: React.FC<IndonesiaTabProps> = ({ doc }) => {
                 </div>
               ))}
 
-            {lookupResult.openAlexMatches.length === 0 && lookupResult.doajMatches.length === 0 ? (
-              <div className="p-3 text-xs text-neutral-600 dark:text-[#a1a1a1] bg-neutral-50/50 dark:bg-[#0a0a0a] border border-neutral-200 dark:border-[#262626] rounded-[6px]">
-                {t(
-                  'No matching sources returned by OpenAlex or DOAJ. Try toggling off "Indonesia only" or check the official SINTA/GARUDA links above.',
-                  'Tidak ada sumber cocok dari OpenAlex atau DOAJ. Coba nonaktifkan "Khusus Indonesia" atau cek tautan resmi SINTA/GARUDA di atas.',
+            {lookupResult.resolvedFromDoi && (
+              <div className="px-3 py-2 text-[11px] bg-[#e6fbf2]/50 dark:bg-[#091f16] border border-[#9be9c6] dark:border-[#083e28] rounded-[6px] text-neutral-800 dark:text-[#d4d4d4] space-y-0.5">
+                <div className="font-medium text-[#006b40] dark:text-[#75edae]">
+                  {t('DOI resolved to journal:', 'DOI mengarah ke jurnal:')} {lookupResult.resolvedFromDoi.journalTitle || t('Unknown journal', 'Jurnal tidak dikenal')}
+                </div>
+                {lookupResult.resolvedFromDoi.issnList.length > 0 && (
+                  <div className="font-mono text-[10px] text-neutral-600 dark:text-[#a1a1a1] tabular-nums">
+                    ISSN: {lookupResult.resolvedFromDoi.issnList.join(', ')}
+                  </div>
                 )}
               </div>
-            ) : (
-              <div className="space-y-2">
-                {lookupResult.doajMatches.map((m, idx) => (
-                  <JournalCard key={`doaj-${m.issnList.join('-')}-${idx}`} match={m} t={t} />
-                ))}
-                {lookupResult.openAlexMatches.map((m, idx) => (
-                  <JournalCard key={`oa-${m.issnList.join('-')}-${idx}`} match={m} t={t} />
-                ))}
-              </div>
             )}
+
+            {(() => {
+              const merged = lookupResult.mergedMatches ?? [
+                ...lookupResult.doajMatches,
+                ...lookupResult.openAlexMatches,
+                ...(lookupResult.crossrefMatches ?? []),
+              ];
+              if (merged.length === 0) {
+                return (
+                  <div className="p-3 text-xs text-neutral-600 dark:text-[#a1a1a1] bg-neutral-50/50 dark:bg-[#0a0a0a] border border-neutral-200 dark:border-[#262626] rounded-[6px]">
+                    {t(
+                      'No matching journals returned by DOAJ, OpenAlex, or Crossref. Try toggling off "Indonesia only" or check the official SINTA/GARUDA links above.',
+                      'Tidak ada jurnal cocok dari DOAJ, OpenAlex, atau Crossref. Coba nonaktifkan "Khusus Indonesia" atau cek tautan resmi SINTA/GARUDA di atas.',
+                    )}
+                  </div>
+                );
+              }
+              const totalLabel =
+                typeof lookupResult.totalCandidates === 'number' && lookupResult.totalCandidates > merged.length
+                  ? t(
+                      `Showing ${merged.length} of ${lookupResult.totalCandidates.toLocaleString()} matches (deduplicated & ranked across DOAJ, OpenAlex & Crossref)`,
+                      `Menampilkan ${merged.length} dari ${lookupResult.totalCandidates.toLocaleString()} kecocokan (digabung & diurutkan dari DOAJ, OpenAlex & Crossref)`,
+                    )
+                  : t(
+                      `${merged.length} matching journal(s) from DOAJ, OpenAlex & Crossref`,
+                      `${merged.length} jurnal cocok dari DOAJ, OpenAlex & Crossref`,
+                    );
+              return (
+                <div className="space-y-2">
+                  <div className="text-[11px] text-neutral-500 dark:text-[#a1a1a1] tabular-nums">
+                    {totalLabel}
+                  </div>
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+                    {merged.map((m, idx) => (
+                      <JournalCard key={`merged-${m.issnList.join('-')}-${m.title}-${idx}`} match={m} t={t} />
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

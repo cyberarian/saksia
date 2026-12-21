@@ -16,35 +16,35 @@ export const AboutView: React.FC<AboutViewProps> = ({
 
   const pillars = [
     {
-      code: '01',
-      title: t('Verifiable Authorship', 'Kepenulisan Terverifikasi'),
+      code: t('01 · 45 pts', '01 · 45 poin'),
+      title: t('References & Indonesian Journals', 'Referensi & Jurnal Indonesia'),
       detail: t(
-        'Granular 14-role NISO CRediT attribution connected directly to persistent ORCID and institutional ROR identifiers.',
-        'Atribusi 14 peran NISO CRediT yang terhubung langsung ke identitas persisten ORCID dan afiliasi institusi ROR.',
+        'Cross-checks cited articles in Crossref, OpenAlex, and arXiv to flag missing DOIs, mismatched details, or retractions—paired with DOAJ lookups, SINTA/ARJUNA/GARUDA links, and OJS indexing checks.',
+        'Memeriksa artikel rujukan di Crossref, OpenAlex, dan arXiv untuk menandai DOI yang tidak ditemukan, rincian yang tidak cocok, atau retraksi—dilengkapi pencarian DOAJ, tautan SINTA/ARJUNA/GARUDA, serta cek kesiapan OJS.',
       ),
     },
     {
-      code: '02',
-      title: t('Honest AI Delegation', 'Delegasi AI yang Transparan'),
+      code: t('02 · 25 pts', '02 · 25 poin'),
+      title: t('Author Roles & ORCID Profiles', 'Peran Penulis & Profil ORCID'),
       detail: t(
-        'Structured ICMJE, COPE, and GAIDeT delegation logs with ready-to-publish English and Bahasa Indonesia (DIKTI/BRIN) statements.',
-        'Log delegasi AI terstruktur sesuai ICMJE, COPE, dan GAIDeT lengkap dengan pernyataan siap terbit berbahasa Inggris dan Indonesia (DIKTI/BRIN).',
+        'Records clear contribution roles for each author (CRediT) and checks ORCID author IDs and university affiliations—importing authors automatically from journal XML files when available.',
+        'Mencatat pembagian peran setiap penulis (CRediT) serta memeriksa ID ORCID dan afiliasi universitas—termasuk impor otomatis dari berkas XML jurnal jika tersedia.',
       ),
     },
     {
-      code: '03',
-      title: t('Live Registry Citation Audit', 'Audit Sitasi Registri Langsung'),
+      code: t('03 · 15 pts', '03 · 15 poin'),
+      title: t('AI Use Disclosure', 'Pernyataan Penggunaan AI'),
       detail: t(
-        'Deterministic cross-checking against Crossref, OpenAlex, and arXiv to expose fabricated DOIs, metadata mismatches, and retractions.',
-        'Pemeriksaan silang deterministik ke Crossref, OpenAlex, dan arXiv untuk mengungkap DOI fiktif, ketidaksesuaian metadata, serta karya yang dicabut.',
+        'Helps authors record how AI tools assisted writing or editing and creates a clear, ready-to-publish disclosure statement in English and Bahasa Indonesia (DIKTI/BRIN).',
+        'Membantu penulis mencatat bagaimana alat AI membantu penulisan atau penyuntingan dan menyusun pernyataan siap terbit dalam Bahasa Inggris dan Indonesia (DIKTI/BRIN).',
       ),
     },
     {
-      code: '04',
-      title: t('Tamper-Evident Archival Seal', 'Segel Arsip Anti-Manipulasi'),
+      code: t('04 · 15 pts', '04 · 15 poin'),
+      title: t('Layout Preservation & Approval Seal', 'Tata Letak Asli & Segel Persetujuan'),
       detail: t(
-        'Canonical SHA-256 hashing, Ed25519 digital signatures, prov:wasRevisionOf lineage, and self-contained RO-Crate 1.1 ZIP exports.',
-        'Hash kanonik SHA-256, tanda tangan digital Ed25519, silsilah prov:wasRevisionOf, dan ekspor bundel arsip RO-Crate 1.1 ZIP.',
+        'Accepts Word (.docx), PDF, XML, HTML, Markdown, and text files (up to 10 MB) while keeping the original file and layout intact. Editors can lock approved versions, track revisions, and download a shareable audit package.',
+        'Menerima berkas Word (.docx), PDF, XML, HTML, Markdown, dan teks (maks. 10 MB) dengan berkas dan tata letak asli terjaga. Editor dapat mengunci versi yang disetujui, melacak revisi, dan mengunduh paket audit siap bagikan.',
       ),
     },
   ];
@@ -54,7 +54,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
       {/* Hero / Mission Section */}
       <section className="space-y-6 pb-10 border-b border-neutral-200 dark:border-[#262626]">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="text-xs font-mono font-medium text-[#008a52] dark:text-[#75edae] bg-[#e6fbf2] dark:bg-[#091f16] border border-[#9be9c6] dark:border-[#083e28] rounded-[6px] px-2.5 py-1">
+          <div className="text-xs font-medium text-[#008a52] dark:text-[#00dc82]">
             {t('About Saksia', 'Tentang Saksia')}
           </div>
           <SaksiaLogo
@@ -63,19 +63,19 @@ export const AboutView: React.FC<AboutViewProps> = ({
           />
         </div>
 
-        <h1 className="font-display text-4xl lg:text-5xl font-medium text-neutral-950 dark:text-white leading-[1.08] tracking-[-0.025em] max-w-3xl">
+        <h1 className="font-display text-4xl lg:text-5xl font-medium text-neutral-950 dark:text-white leading-[1.08] tracking-[-0.025em] max-w-3xl text-balance">
           <span className="block">
-            {t('Open Provenance Verification', 'Verifikasi Provenans Terbuka')}
+            {t('Clear Verification Tools', 'Alat Verifikasi yang Mudah')}
           </span>
           <span className="block text-[#00a663] dark:text-[#00dc82]">
-            {t('for Scholarly & AI-Assisted Work.', 'untuk Karya Ilmiah & Berbantuan AI.')}
+            {t('for Journals, Editors & Authors.', 'untuk Jurnal, Editor & Penulis.')}
           </span>
         </h1>
 
         <p className="text-base lg:text-lg text-neutral-600 dark:text-[#a1a1a1] leading-relaxed max-w-3xl">
           {t(
-            'Named from the Indonesian roots Saksi (witness) and Ilmiah (scholarly), Saksia provides researchers, journal editors, archivists, and readers with an open-standards verification workbench—moving beyond unreliable AI-text guessing toward cryptographically verifiable authorship, evidence, and post-publication status.',
-            'Berasal dari kata Saksi dan Ilmiah, Saksia menyediakan meja kerja verifikasi berbasis standar terbuka bagi peneliti, editor jurnal, arsiparis, dan pembaca—beralih dari tebakan detektor AI yang rapuh menuju pembuktian kepenulisan, rujukan, dan status pasca-publikasi yang dapat diaudit secara kriptografis.',
+            'Named from the Indonesian words Saksi (witness) and Ilmiah (scholarly), Saksia helps editorial teams review manuscripts with confidence—keeping the original layout intact, checking references and Indonesian journal listings, and sealing approved records without requiring technical setup.',
+            'Berasal dari kata Saksi dan Ilmiah, Saksia membantu tim redaksi memeriksa naskah dengan yakin—menjaga tata letak asli, memeriksa daftar pustaka serta direktori jurnal Indonesia, dan menyegel catatan yang disetujui tanpa perlu keahlian teknis.',
           )}
         </p>
 
@@ -85,7 +85,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
             onClick={onOpenWorkbench}
             className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white dark:text-[#171717] bg-[#00a663] dark:bg-[#00dc82] hover:bg-[#008a52] dark:hover:bg-[#3ee89e] rounded-[6px] transition-colors cursor-pointer"
           >
-            <span>{t('Open Provenance Workbench', 'Buka Meja Kerja Provenans')}</span>
+            <span>{t('Open Workbench', 'Buka Meja Kerja')}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
@@ -94,7 +94,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-neutral-900 dark:text-[#e5e5e5] bg-neutral-100 dark:bg-[#171717] border border-neutral-300 dark:border-[#404040] hover:bg-neutral-200/70 dark:hover:bg-[#222222] rounded-[6px] transition-colors cursor-pointer"
           >
             <BookOpenCheck className="w-4 h-4" />
-            <span>{t('Explore Open Standards', 'Pelajari Standar Terbuka')}</span>
+            <span>{t('How It Works', 'Cara Kerja')}</span>
           </button>
         </div>
       </section>
@@ -141,9 +141,13 @@ export const AboutView: React.FC<AboutViewProps> = ({
               <span className="text-neutral-500 dark:text-[#737373]">{t('License', 'Lisensi')}</span>
               <span className="font-mono text-neutral-950 dark:text-[#e5e5e5]">Apache-2.0</span>
             </div>
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-neutral-200 dark:border-[#262626]">
+              <span className="text-neutral-500 dark:text-[#737373]">{t('Accepted Files', 'Format Berkas')}</span>
+              <span className="text-neutral-950 dark:text-[#e5e5e5]">Word, PDF, XML, HTML, MD, TXT</span>
+            </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-neutral-500 dark:text-[#737373]">{t('Standards', 'Standar')}</span>
-              <span className="font-mono text-neutral-950 dark:text-[#e5e5e5]">W3C PROV · RO-Crate 1.1</span>
+              <span className="text-neutral-500 dark:text-[#737373]">{t('Indonesian Portals', 'Portal Indonesia')}</span>
+              <span className="text-neutral-950 dark:text-[#e5e5e5]">SINTA · ARJUNA · GARUDA</span>
             </div>
           </div>
         </div>

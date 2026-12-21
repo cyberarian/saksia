@@ -70,17 +70,49 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
 
   const renderStatusBanner = () => {
     if (sig.tampered) {
+      const isMetadataDrift = Boolean(sig.provenanceChanged);
       return (
-        <div className="p-5 bg-red-50 dark:bg-[#231213] border border-red-200 dark:border-[#5b2325] rounded-[8px] flex items-start gap-3">
-          <ShieldAlert className="w-5 h-5 text-red-600 dark:text-[#ff6467] shrink-0 mt-0.5" />
+        <div
+          className={`p-5 rounded-[8px] flex items-start gap-3 border ${
+            isMetadataDrift
+              ? 'bg-amber-50 dark:bg-[#241f09] border-amber-200 dark:border-[#594b0e]'
+              : 'bg-red-50 dark:bg-[#231213] border-red-200 dark:border-[#5b2325]'
+          }`}
+        >
+          <ShieldAlert
+            className={`w-5 h-5 shrink-0 mt-0.5 ${
+              isMetadataDrift
+                ? 'text-amber-600 dark:text-[#fdc700]'
+                : 'text-red-600 dark:text-[#ff6467]'
+            }`}
+          />
           <div>
-            <div className="text-sm font-semibold text-red-900 dark:text-[#ff9ea0]">
-              {t(
-                'Integrity Alert — Post-Signing Modification Detected',
-                'Peringatan Integritas — Perubahan Pasca-Penandatanganan Terdeteksi',
-              )}
+            <div
+              className={`text-sm font-semibold ${
+                isMetadataDrift
+                  ? 'text-amber-900 dark:text-[#fdc700]'
+                  : 'text-red-900 dark:text-[#ff9ea0]'
+              }`}
+            >
+              {isMetadataDrift
+                ? t(
+                    'Re-Sign Required — Provenance Metadata Changed After Signing',
+                    'Perlu Segel Ulang — Metadata Provenans Berubah Pasca-Penandatanganan',
+                  )
+                : t(
+                    'Integrity Alert — Post-Signing Modification Detected',
+                    'Peringatan Integritas — Perubahan Pasca-Penandatanganan Terdeteksi',
+                  )}
             </div>
-            <p className="text-xs text-red-800 dark:text-[#ff9ea0]/90 mt-1">{sig.reason}</p>
+            <p
+              className={`text-xs mt-1 ${
+                isMetadataDrift
+                  ? 'text-amber-800 dark:text-[#fdc700]/90'
+                  : 'text-red-800 dark:text-[#ff9ea0]/90'
+              }`}
+            >
+              {sig.reason}
+            </p>
           </div>
         </div>
       );
@@ -153,12 +185,12 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
         <AlertTriangle className="w-5 h-5 text-neutral-600 dark:text-[#a1a1a1] shrink-0 mt-0.5" />
         <div>
           <div className="text-sm font-semibold text-neutral-950 dark:text-white">
-            {t('Unsigned Draft Snapshot', 'Cuplikan Draf Belum Tersegel')}
+            {t('Draft — Not Sealed Yet', 'Draf — Belum Disegel')}
           </div>
           <p className="text-xs text-neutral-600 dark:text-[#a1a1a1] mt-1">
             {t(
-              'This document has not yet received a cryptographic Ed25519 sign-off.',
-              'Dokumen ini belum memiliki tanda tangan kriptografis Ed25519.',
+              'An editor has not yet applied a digital approval seal to this version.',
+              'Editor belum memasang segel persetujuan digital pada versi ini.',
             )}
           </p>
         </div>
@@ -184,7 +216,7 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white dark:text-[#171717] bg-[#171717] dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-[6px]"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>{t('Download RO-Crate Bundle (.zip)', 'Unduh Bundel RO-Crate (.zip)')}</span>
+          <span>{t('Download Archive Package (.zip)', 'Unduh Paket Arsip (.zip)')}</span>
         </a>
       </div>
 
@@ -271,17 +303,19 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
         </div>
         <div className="bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#262626] rounded-[8px] p-4">
           <div className="text-xs text-neutral-500 dark:text-[#a1a1a1]">
-            {t('04. Cryptographic Seal', '04. Segel Kriptografis')}
+            {t('04. Approval Seal', '04. Segel Persetujuan')}
           </div>
           <div className="font-mono text-xl font-semibold text-neutral-950 dark:text-white tabular-nums mt-1">
             {pds.cryptographicScore}/{pds.cryptographicMax}
           </div>
           <div className="text-xs text-neutral-600 dark:text-[#737373] mt-1">
             {sig.isValid
-              ? t('Ed25519 Signature Valid', 'Tanda Tangan Ed25519 Sah')
-              : sig.tampered
-                ? t('Hash Mismatch', 'Hash Tidak Cocok')
-                : t('Unsigned', 'Belum Disegel')}
+              ? t('Sealed & Unchanged', 'Tersegel & Utuh')
+              : sig.provenanceChanged
+                ? t('Details Changed — Re-Seal', 'Rincian Berubah — Segel Ulang')
+                : sig.tampered
+                  ? t('Changed After Sealing', 'Berubah Setelah Disegel')
+                  : t('Not Sealed Yet', 'Belum Disegel')}
           </div>
         </div>
       </div>
@@ -294,36 +328,45 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
           </h2>
         </div>
         <div className="divide-y divide-neutral-200 dark:divide-[#262626]">
-          {doc.citations.map((cit) => (
-            <div key={cit.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="font-mono text-xs font-semibold text-neutral-950 dark:text-white">
-                    {cit.inline_marker}
-                  </span>
-                  <CitationStatusLabel status={cit.status} />
-                  {cit.registry_source && (
-                    <span className="text-xs text-neutral-500 dark:text-[#737373]">· {cit.registry_source}</span>
-                  )}
-                </div>
-                <div className="text-sm font-medium text-neutral-950 dark:text-[#e5e5e5]">
-                  {cit.parsed_title || cit.matched_title || cit.raw_text}
-                </div>
-                <div className="text-xs text-neutral-600 dark:text-[#a1a1a1]">{cit.verification_notes}</div>
-              </div>
-              {cit.doi && /^10\.\d{4,9}\//.test(cit.doi) && (
-                <a
-                  href={`https://doi.org/${encodeURI(cit.doi)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-mono text-[#008a52] dark:text-[#00dc82] hover:underline shrink-0"
-                >
-                  <span>{cit.doi}</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+          {doc.citations.length === 0 ? (
+            <div className="px-6 py-6 text-xs text-neutral-500 dark:text-[#a1a1a1]">
+              {t(
+                'No references have been extracted or added for this document yet.',
+                'Belum ada referensi yang diekstrak atau ditambahkan untuk dokumen ini.',
               )}
             </div>
-          ))}
+          ) : (
+            doc.citations.map((cit) => (
+              <div key={cit.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="font-mono text-xs font-semibold text-neutral-950 dark:text-white">
+                      {cit.inline_marker}
+                    </span>
+                    <CitationStatusLabel status={cit.status} />
+                    {cit.registry_source && (
+                      <span className="text-xs text-neutral-500 dark:text-[#737373]">· {cit.registry_source}</span>
+                    )}
+                  </div>
+                  <div className="text-sm font-medium text-neutral-950 dark:text-[#e5e5e5]">
+                    {cit.parsed_title || cit.matched_title || cit.raw_text}
+                  </div>
+                  <div className="text-xs text-neutral-600 dark:text-[#a1a1a1]">{cit.verification_notes}</div>
+                </div>
+                {cit.doi && /^10\.\d{4,9}\//.test(cit.doi) && (
+                  <a
+                    href={`https://doi.org/${encodeURI(cit.doi)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-mono text-[#008a52] dark:text-[#00dc82] hover:underline shrink-0"
+                  >
+                    <span>{cit.doi}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            ))
+          )}
         </div>
       </div>
 
@@ -334,18 +377,24 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
             {t('Contributors & CRediT Roles', 'Kontributor & Peran CRediT')}
           </h2>
           <div className="divide-y divide-neutral-200 dark:divide-[#262626]">
-            {doc.contributors.map((c) => (
-              <div key={c.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="text-sm font-semibold text-neutral-950 dark:text-white">{c.name}</div>
-                <div className="text-xs text-neutral-500 dark:text-[#737373]">
-                  {c.affiliation}
-                  {c.orcid ? ` · ORCID ${c.orcid}` : ''}
+            {doc.contributors.length === 0 ? (
+              <p className="text-xs text-neutral-500 dark:text-[#a1a1a1]">
+                {t('No contributors recorded yet.', 'Belum ada kontributor yang dicatat.')}
+              </p>
+            ) : (
+              doc.contributors.map((c) => (
+                <div key={c.id} className="py-3 first:pt-0 last:pb-0">
+                  <div className="text-sm font-semibold text-neutral-950 dark:text-white">{c.name}</div>
+                  <div className="text-xs text-neutral-500 dark:text-[#737373]">
+                    {c.affiliation}
+                    {c.orcid ? ` · ORCID ${c.orcid}` : ''}
+                  </div>
+                  <div className="text-xs text-neutral-700 dark:text-[#d4d4d4] mt-1">
+                    {c.credit_roles.join(', ')}
+                  </div>
                 </div>
-                <div className="text-xs text-neutral-700 dark:text-[#d4d4d4] mt-1">
-                  {c.credit_roles.join(', ')}
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -354,17 +403,23 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
             {t('AI Delegation Log (ICMJE / COPE)', 'Log Delegasi AI (ICMJE / COPE)')}
           </h2>
           <div className="divide-y divide-neutral-200 dark:divide-[#262626]">
-            {doc.ai_disclosures.map((d) => (
-              <div key={d.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                <div className="text-sm font-semibold text-neutral-950 dark:text-white">
-                  {d.tool_name} {d.model_version ? `(${d.model_version})` : ''}
+            {doc.ai_disclosures.length === 0 ? (
+              <p className="text-xs text-neutral-500 dark:text-[#a1a1a1]">
+                {t('No AI delegation entries logged yet.', 'Belum ada catatan delegasi AI.')}
+              </p>
+            ) : (
+              doc.ai_disclosures.map((d) => (
+                <div key={d.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                  <div className="text-sm font-semibold text-neutral-950 dark:text-white">
+                    {d.tool_name} {d.model_version ? `(${d.model_version})` : ''}
+                  </div>
+                  <div className="text-xs font-medium text-neutral-600 dark:text-[#a1a1a1]">
+                    {d.delegation_category} · {d.gaidet_level}
+                  </div>
+                  <div className="text-xs text-neutral-600 dark:text-[#737373]">{d.scope_note}</div>
                 </div>
-                <div className="text-xs font-medium text-neutral-600 dark:text-[#a1a1a1]">
-                  {d.delegation_category} · {d.gaidet_level}
-                </div>
-                <div className="text-xs text-neutral-600 dark:text-[#737373]">{d.scope_note}</div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -373,7 +428,7 @@ export const PublicVerifyView: React.FC<PublicVerifyViewProps> = ({
       {doc.lineage.length > 1 && (
         <div className="bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#262626] rounded-[8px] p-6 space-y-3">
           <h2 className="font-display text-xl font-medium text-neutral-950 dark:text-white tracking-[-0.015em]">
-            {t('Version Lineage (prov:wasRevisionOf)', 'Silsilah Versi (prov:wasRevisionOf)')}
+            {t('Revision History', 'Riwayat Revisi')}
           </h2>
           <div className="divide-y divide-neutral-200 dark:divide-[#262626]">
             {doc.lineage.map((node) => (

@@ -79,12 +79,12 @@ export const ArchiveLedgerView: React.FC<ArchiveLedgerViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl lg:text-4xl font-medium tracking-[-0.025em] text-neutral-950 dark:text-white">
-            {t('Institutional Provenance Ledger', 'Buku Besar Provenans Institusi')}
+            {t('Searchable Journal Archive', 'Arsip Naskah Jurnal')}
           </h1>
           <p className="text-sm text-neutral-600 dark:text-[#a1a1a1] mt-1.5">
             {t(
-              'Full-text SQLite FTS5 archive of manuscripts, citation audits, and signed RO-Crate manifests',
-              'Arsip pencarian teks penuh SQLite FTS5 untuk naskah, audit sitasi, dan manifes RO-Crate tersegel',
+              'Search past manuscripts, preserved original files, reference checks, and sealed audit packages',
+              'Cari naskah yang pernah diperiksa, berkas asli terarsip, hasil cek referensi, dan paket audit tersegel',
             )}
           </p>
         </div>
@@ -105,7 +105,7 @@ export const ArchiveLedgerView: React.FC<ArchiveLedgerViewProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('Search manuscripts, titles, or text (FTS5)...', 'Cari naskah, judul, atau isi teks (FTS5)...')}
+            placeholder={t('Search titles, abstracts, or manuscript text...', 'Cari judul, abstrak, atau isi naskah...')}
             className="w-full text-sm pl-9 pr-3 py-2 bg-white dark:bg-[#0a0a0a] text-neutral-950 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-[#737373] border border-neutral-300 dark:border-[#404040] rounded-[6px] focus:outline-2 focus:outline-[#00a663] dark:focus:outline-[#00dc82]"
           />
         </div>
@@ -191,7 +191,7 @@ export const ArchiveLedgerView: React.FC<ArchiveLedgerViewProps> = ({
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">PDS</th>
                   <th className="py-3 px-4 text-right">{t('Citations', 'Sitasi')}</th>
-                  <th className="py-3 px-4">{t('SHA-256 Digest', 'Digest SHA-256')}</th>
+                  <th className="py-3 px-4">{t('Document ID', 'ID Dokumen')}</th>
                   <th className="py-3 px-4 text-right">{t('Actions', 'Tindakan')}</th>
                 </tr>
               </thead>
@@ -244,7 +244,7 @@ export const ArchiveLedgerView: React.FC<ArchiveLedgerViewProps> = ({
                         <a
                           href={`/api/documents/${encodeURIComponent(d.id)}/export-crate`}
                           download
-                          title={t('Export RO-Crate ZIP', 'Ekspor ZIP RO-Crate')}
+                          title={t('Download Archive Package (.zip)', 'Unduh Paket Arsip (.zip)')}
                           className="p-1.5 text-neutral-600 dark:text-[#a1a1a1] hover:text-neutral-950 dark:hover:text-white rounded-[6px] hover:bg-neutral-100 dark:hover:bg-[#171717]"
                         >
                           <Download className="w-3.5 h-3.5" />

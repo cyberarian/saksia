@@ -19,9 +19,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const navItems: Array<{ id: AppView; label: string }> = [
     { id: 'workbench', label: t('Workbench', 'Meja Kerja') },
-    { id: 'ledger', label: t('Archive Ledger', 'Buku Arsip') },
+    { id: 'ledger', label: t('Journal Archive', 'Arsip Jurnal') },
     { id: 'verify', label: t('Public Verify', 'Verifikasi Publik') },
-    { id: 'standards', label: t('Standards', 'Standar') },
+    { id: 'standards', label: t('How It Works', 'Cara Kerja') },
     { id: 'about', label: t('About', 'Tentang') },
   ];
 

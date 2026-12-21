@@ -73,7 +73,7 @@ export const DocumentReaderPane: React.FC<DocumentReaderPaneProps> = ({
   if (pageCount > 1) layoutSummaryParts.push(`${pageCount} ${t('pages', 'hal')}`);
   if (doc.layout?.mode === 'two-column') layoutSummaryParts.push(t('2-col', '2-kolom'));
   if (layoutStats?.tables) {
-    layoutSummaryParts.push(`${layoutStats.tables} ${t('table', 'tabel')}${layoutStats.tables > 1 ? '' : ''}`);
+    layoutSummaryParts.push(`${layoutStats.tables} ${layoutStats.tables === 1 ? t('table', 'tabel') : t('tables', 'tabel')}`);
   }
   if (layoutStats?.images) {
     layoutSummaryParts.push(`${layoutStats.images} ${t('fig', 'gbr')}`);
@@ -271,8 +271,8 @@ export const DocumentReaderPane: React.FC<DocumentReaderPaneProps> = ({
           <div className="space-y-4">
             <div className="p-3 bg-amber-50 dark:bg-[#241f09] border border-amber-200 dark:border-[#594b0e] rounded-[6px] text-xs text-amber-900 dark:text-[#fdc700]">
               {t(
-                'Editing a signed manuscript changes its canonical SHA-256 hash—demonstrating deterministic post-signing tamper detection until re-signed.',
-                'Menyunting naskah yang telah ditandatangani mengubah hash kanonik SHA-256—menunjukkan deteksi manipulasi deterministik hingga ditandatangani ulang.',
+                'Saving edits will flag this version as changed until an editor re-seals it, and will switch off the extracted layout view. Your archived original file remains untouched.',
+                'Menyimpan suntingan akan menandai versi ini telah berubah hingga editor menyegel ulang, serta menonaktifkan tampilan tata letak ekstrak. Berkas asli yang diarsipkan tetap utuh.',
               )}
             </div>
             <div>

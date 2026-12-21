@@ -127,7 +127,7 @@ export const CitationsTab: React.FC<CitationsTabProps> = ({
             { id: 'all', label: `${t('All', 'Semua')} (${counts.all})` },
             { id: 'verified', label: `${t('Verified', 'Sah')} (${counts.verified})` },
             { id: 'mismatch', label: `${t('Mismatch', 'Tidak Cocok')} (${counts.mismatch})` },
-            { id: 'not_found', label: `${t('Not Found', 'Fiktif')} (${counts.not_found})` },
+            { id: 'not_found', label: `${t('Not Found', 'Tidak Ditemukan')} (${counts.not_found})` },
             { id: 'retracted', label: `${t('Retracted', 'Dicabut')} (${counts.retracted})` },
           ] as const
         ).map((tab) => (
@@ -205,10 +205,15 @@ export const CitationsTab: React.FC<CitationsTabProps> = ({
       {filtered.length === 0 ? (
         <div className="p-6 text-center border border-neutral-200 dark:border-[#262626] rounded-[8px] bg-neutral-50/50 dark:bg-[#0a0a0a]">
           <p className="text-xs text-neutral-600 dark:text-[#a1a1a1]">
-            {t(
-              'No references match this filter. Add a reference or run a live registry audit.',
-              'Tidak ada referensi yang cocok dengan filter ini. Tambahkan referensi atau jalankan audit registri.',
-            )}
+            {citations.length === 0
+              ? t(
+                  'No references were extracted from this manuscript yet. Add a reference manually to verify it.',
+                  'Belum ada referensi yang diekstrak dari naskah ini. Tambahkan referensi secara manual untuk diverifikasi.',
+                )
+              : t(
+                  'No references match this filter. Try switching to All or run a live registry audit.',
+                  'Tidak ada referensi yang cocok dengan filter ini. Pilih Semua atau jalankan audit registri.',
+                )}
           </p>
         </div>
       ) : (
