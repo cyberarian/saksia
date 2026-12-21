@@ -31,12 +31,26 @@ export async function generateQrDataUrl(url: string): Promise<string> {
 export async function buildRoCrateZipBundle(
   doc: DocumentDetail,
   verifyUrl: string,
+  sourceFile?: { filename: string; mime_type: string; sha256_hash: string; data: Buffer } | null,
 ): Promise<Buffer> {
   const zip = new JSZip();
   const qrDataUrl = await generateQrDataUrl(verifyUrl);
 
-  const manuscriptFilename = sanitizeArchiveFilename(doc.source_filename, `${sanitizeArchiveFilename(doc.id, 'doc')}.md`);
-  zip.file(manuscriptFilename, doc.content_text);
+  const manuscriptFilename = sanitizeArchiveFilename(
+    sourceFile?.filename || doc.source_filename,
+    `${sanitizeArchiveFilename(doc.id, 'doc')}.md`,
+  );
+  if (sourceFile) {
+    zip.file(manuscriptFilename, sourceFile.data);
+    if (
+      sourceFile.mime_type === 'application/pdf' ||
+      sourceFile.mime_type.includes('wordprocessingml')
+    ) {
+      zip.file('manuscript-extracted.txt', doc.content_text);
+    }
+  } else {
+    zip.file(manuscriptFilename, doc.content_text);
+  }
 
   const roCrateJson =
     doc.manifest?.jsonld_manifest ||

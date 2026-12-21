@@ -12,7 +12,9 @@ import {
   type DocumentDetail,
   type DocumentStatus,
   type DocumentSummary,
+  type LayoutMode,
   type ManifestRecord,
+  type ManuscriptLayout,
   type PrivacyMode,
   type ProvenanceDensityBreakdown,
   type RevisionNode,
@@ -147,6 +149,25 @@ db.exec(`
     signed_by TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS document_sources (
+    doc_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    sha256_hash TEXT NOT NULL,
+    byte_size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS document_assets (
+    id TEXT NOT NULL,
+    doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    mime_type TEXT NOT NULL,
+    byte_size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (doc_id, id)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_documents_updated_at ON documents(updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_documents_status_updated ON documents(status, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_documents_parent_id ON documents(parent_id);
@@ -156,10 +177,27 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_manifests_doc_lookup ON manifests(doc_id, version DESC, signed_at DESC);
 `);
 
-// Idempotent schema migration for pre-existing databases created before revision_seq
-const docColumns = db.prepare('PRAGMA table_info(documents)').all() as Array<{ name: string }>;
-if (!docColumns.some((col) => col.name === 'revision_seq')) {
+// Idempotent schema migrations for pre-existing databases
+const docColumns = new Set(
+  (db.prepare('PRAGMA table_info(documents)').all() as Array<{ name: string }>).map((c) => c.name),
+);
+if (!docColumns.has('revision_seq')) {
   db.exec('ALTER TABLE documents ADD COLUMN revision_seq INTEGER NOT NULL DEFAULT 1;');
+}
+if (!docColumns.has('layout_json')) {
+  db.exec('ALTER TABLE documents ADD COLUMN layout_json TEXT;');
+}
+if (!docColumns.has('source_sha256')) {
+  db.exec("ALTER TABLE documents ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT '';");
+}
+if (!docColumns.has('page_count')) {
+  db.exec('ALTER TABLE documents ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0;');
+}
+if (!docColumns.has('layout_mode')) {
+  db.exec("ALTER TABLE documents ADD COLUMN layout_mode TEXT NOT NULL DEFAULT 'flow';");
+}
+if (!docColumns.has('ingestion_warnings')) {
+  db.exec("ALTER TABLE documents ADD COLUMN ingestion_warnings TEXT NOT NULL DEFAULT '[]';");
 }
 
 export function closeDatabase(): void {
@@ -564,6 +602,7 @@ function buildSafeFtsMatchQuery(rawQuery: string): string {
 
 interface AggregatedDocRow extends DocumentSummary {
   has_sig_int: number;
+  has_src_int: number;
   cit_total: number;
   cit_verified: number;
   cit_mismatch: number;
@@ -572,7 +611,8 @@ interface AggregatedDocRow extends DocumentSummary {
 }
 
 const SUMMARY_SELECT_WITH_AGGREGATES = `
-  SELECT d.id, d.title, d.abstract, d.source_filename, d.source_mime, d.sha256_hash,
+  SELECT d.id, d.title, d.abstract, d.source_filename, d.source_mime,
+         d.source_sha256, d.page_count, d.layout_mode, d.sha256_hash,
          d.status, d.status_reason, d.version, d.revision_seq, d.parent_id,
          d.provenance_density_score, d.privacy_mode, d.created_at, d.updated_at,
          COALESCE(c.cit_total, 0) AS cit_total,
@@ -580,7 +620,8 @@ const SUMMARY_SELECT_WITH_AGGREGATES = `
          COALESCE(c.cit_mismatch, 0) AS cit_mismatch,
          COALESCE(c.cit_retracted, 0) AS cit_retracted,
          COALESCE(c.cit_not_found, 0) AS cit_not_found,
-         CASE WHEN m.doc_id IS NOT NULL THEN 1 ELSE 0 END AS has_sig_int
+         CASE WHEN m.doc_id IS NOT NULL THEN 1 ELSE 0 END AS has_sig_int,
+         CASE WHEN s.doc_id IS NOT NULL THEN 1 ELSE 0 END AS has_src_int
   FROM documents d
   LEFT JOIN (
     SELECT doc_id,
@@ -595,6 +636,9 @@ const SUMMARY_SELECT_WITH_AGGREGATES = `
   LEFT JOIN (
     SELECT DISTINCT doc_id FROM manifests
   ) m ON d.id = m.doc_id
+  LEFT JOIN (
+    SELECT doc_id FROM document_sources
+  ) s ON d.id = s.doc_id
 `;
 
 const ALLOWED_STATUSES: ReadonlySet<string> = new Set([
@@ -639,6 +683,10 @@ export function listDocuments(query?: string, statusFilter?: string): DocumentSu
     abstract: row.abstract,
     source_filename: row.source_filename,
     source_mime: row.source_mime,
+    source_sha256: row.source_sha256 || '',
+    has_source_file: Boolean(row.has_src_int),
+    page_count: Number(row.page_count || 0),
+    layout_mode: (row.layout_mode || 'flow') as LayoutMode,
     sha256_hash: row.sha256_hash,
     status: row.status,
     status_reason: row.status_reason,
@@ -660,12 +708,46 @@ export function listDocuments(query?: string, statusFilter?: string): DocumentSu
   }));
 }
 
-export function getDocumentDetail(docId: string): DocumentDetail | null {
-  const doc = db
-    .prepare('SELECT * FROM documents WHERE id = ?')
-    .get(docId) as (DocumentSummary & { content_text: string }) | undefined;
-  if (!doc) return null;
+function safeParseLayout(raw: string | null | undefined): ManuscriptLayout | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as ManuscriptLayout;
+    if (parsed && parsed.version === 1 && Array.isArray(parsed.pages)) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
+function safeParseWarnings(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getDocumentDetail(docId: string): DocumentDetail | null {
+  const row = db
+    .prepare(
+      `SELECT d.*, CASE WHEN s.doc_id IS NOT NULL THEN 1 ELSE 0 END AS has_src_int
+       FROM documents d
+       LEFT JOIN document_sources s ON d.id = s.doc_id
+       WHERE d.id = ?`,
+    )
+    .get(docId) as
+    | (DocumentSummary & {
+        content_text: string;
+        layout_json?: string | null;
+        ingestion_warnings?: string | null;
+        has_src_int?: number;
+      })
+    | undefined;
+  if (!row) return null;
+
+  const { layout_json, ingestion_warnings, has_src_int, ...doc } = row;
   const contributors = getContributors(docId);
   const ai_disclosures = getAiDisclosures(docId);
   const citations = getCitations(docId);
@@ -686,6 +768,12 @@ export function getDocumentDetail(docId: string): DocumentDetail | null {
   return {
     ...doc,
     revision_seq: doc.revision_seq ?? 1,
+    has_source_file: Boolean(has_src_int),
+    source_sha256: doc.source_sha256 || '',
+    page_count: Number(doc.page_count || 0),
+    layout_mode: (doc.layout_mode || 'flow') as LayoutMode,
+    layout: safeParseLayout(layout_json),
+    ingestion_warnings: safeParseWarnings(ingestion_warnings),
     contributors,
     ai_disclosures,
     citations,
@@ -696,6 +784,62 @@ export function getDocumentDetail(docId: string): DocumentDetail | null {
   };
 }
 
+export interface DocumentSourceRecord {
+  doc_id: string;
+  filename: string;
+  mime_type: string;
+  sha256_hash: string;
+  byte_size: number;
+  data: Buffer;
+}
+
+export interface DocumentAssetRecord {
+  id: string;
+  doc_id: string;
+  mime_type: string;
+  byte_size: number;
+  data: Buffer;
+}
+
+export function getDocumentSource(docId: string): DocumentSourceRecord | null {
+  const row = db
+    .prepare('SELECT doc_id, filename, mime_type, sha256_hash, byte_size, data FROM document_sources WHERE doc_id = ?')
+    .get(docId) as
+    | {
+        doc_id: string;
+        filename: string;
+        mime_type: string;
+        sha256_hash: string;
+        byte_size: number;
+        data: Uint8Array;
+      }
+    | undefined;
+  if (!row) return null;
+  return {
+    ...row,
+    data: Buffer.from(row.data),
+  };
+}
+
+export function getDocumentAsset(docId: string, assetId: string): DocumentAssetRecord | null {
+  const row = db
+    .prepare('SELECT id, doc_id, mime_type, byte_size, data FROM document_assets WHERE doc_id = ? AND id = ?')
+    .get(docId, assetId) as
+    | {
+        id: string;
+        doc_id: string;
+        mime_type: string;
+        byte_size: number;
+        data: Uint8Array;
+      }
+    | undefined;
+  if (!row) return null;
+  return {
+    ...row,
+    data: Buffer.from(row.data),
+  };
+}
+
 export function createDocumentRecord(params: {
   id?: string;
   title: string;
@@ -703,6 +847,13 @@ export function createDocumentRecord(params: {
   contentText: string;
   sourceFilename: string;
   sourceMime: string;
+  sourceSha256?: string;
+  layout?: ManuscriptLayout | null;
+  pageCount?: number;
+  layoutMode?: LayoutMode;
+  ingestionWarnings?: string[];
+  sourceFile?: { filename: string; mimeType: string; sha256: string; data: Buffer } | null;
+  assets?: Array<{ id: string; mimeType: string; data: Buffer }>;
   status?: DocumentStatus;
   statusReason?: string;
   version?: number;
@@ -719,6 +870,13 @@ function createDocumentRecordInternal(params: {
   contentText: string;
   sourceFilename: string;
   sourceMime: string;
+  sourceSha256?: string;
+  layout?: ManuscriptLayout | null;
+  pageCount?: number;
+  layoutMode?: LayoutMode;
+  ingestionWarnings?: string[];
+  sourceFile?: { filename: string; mimeType: string; sha256: string; data: Buffer } | null;
+  assets?: Array<{ id: string; mimeType: string; data: Buffer }>;
   status?: DocumentStatus;
   statusReason?: string;
   version?: number;
@@ -728,13 +886,18 @@ function createDocumentRecordInternal(params: {
   const id = params.id || `doc_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const now = new Date().toISOString();
   const hash = computeCanonicalContentHash(params.title, params.abstract, params.contentText);
+  const layoutJson = params.layout ? JSON.stringify(params.layout) : null;
+  const pageCount = params.pageCount ?? params.layout?.pageCount ?? 0;
+  const layoutMode: LayoutMode = params.layoutMode ?? params.layout?.mode ?? 'flow';
+  const warningsJson = JSON.stringify((params.ingestionWarnings || []).slice(0, 20));
 
   db.prepare(
     `INSERT INTO documents (
-      id, title, abstract, content_text, source_filename, source_mime, sha256_hash,
+      id, title, abstract, content_text, source_filename, source_mime, source_sha256,
+      layout_json, page_count, layout_mode, ingestion_warnings, sha256_hash,
       status, status_reason, version, revision_seq, parent_id, provenance_density_score, privacy_mode,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?)`,
   ).run(
     id,
     params.title,
@@ -742,6 +905,11 @@ function createDocumentRecordInternal(params: {
     params.contentText,
     params.sourceFilename,
     params.sourceMime,
+    params.sourceSha256 || '',
+    layoutJson,
+    pageCount,
+    layoutMode,
+    warningsJson,
     hash,
     params.status ?? 'draft',
     params.statusReason ?? '',
@@ -751,6 +919,31 @@ function createDocumentRecordInternal(params: {
     now,
     now,
   );
+
+  if (params.sourceFile) {
+    db.prepare(
+      `INSERT INTO document_sources (doc_id, filename, mime_type, sha256_hash, byte_size, data, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      params.sourceFile.filename,
+      params.sourceFile.mimeType,
+      params.sourceFile.sha256,
+      params.sourceFile.data.byteLength,
+      params.sourceFile.data,
+      now,
+    );
+  }
+
+  if (params.assets && params.assets.length > 0) {
+    const assetStmt = db.prepare(
+      `INSERT OR REPLACE INTO document_assets (id, doc_id, mime_type, byte_size, data)
+       VALUES (?, ?, ?, ?, ?)`,
+    );
+    for (const a of params.assets) {
+      assetStmt.run(a.id, id, a.mimeType, a.data.byteLength, a.data);
+    }
+  }
 
   syncFts(id, params.title, params.abstract, params.contentText);
   return id;
@@ -771,12 +964,26 @@ export function updateDocumentContent(
     const title = updates.title ?? existing.title;
     const abstract = updates.abstract ?? existing.abstract;
     const contentText = updates.contentText ?? existing.content_text;
+    const bodyChanged =
+      typeof updates.contentText === 'string' &&
+      updates.contentText.replace(/\r\n/g, '\n').trim() !==
+        existing.content_text.replace(/\r\n/g, '\n').trim();
     const hash = computeCanonicalContentHash(title, abstract, contentText);
     const now = new Date().toISOString();
 
-    db.prepare(
-      'UPDATE documents SET title = ?, abstract = ?, content_text = ?, sha256_hash = ?, revision_seq = revision_seq + 1, updated_at = ? WHERE id = ?',
-    ).run(title, abstract, contentText, hash, now, docId);
+    if (bodyChanged) {
+      // Clear stale layout AST when canonical body text is edited directly so the reader never shows outdated text
+      db.prepare(
+        `UPDATE documents
+         SET title = ?, abstract = ?, content_text = ?, sha256_hash = ?,
+             layout_json = NULL, layout_mode = 'flow', revision_seq = revision_seq + 1, updated_at = ?
+         WHERE id = ?`,
+      ).run(title, abstract, contentText, hash, now, docId);
+    } else {
+      db.prepare(
+        'UPDATE documents SET title = ?, abstract = ?, content_text = ?, sha256_hash = ?, revision_seq = revision_seq + 1, updated_at = ? WHERE id = ?',
+      ).run(title, abstract, contentText, hash, now, docId);
+    }
 
     syncFts(docId, title, abstract, contentText);
     recomputeAndPersistPdsInternal(docId);
@@ -1150,12 +1357,37 @@ export function createRevisionFromDocument(
     const maxVersion = lineage.reduce((max, node) => Math.max(max, node.version), source.version);
     const nextVersion = maxVersion + 1;
 
+    const sourceFile = getDocumentSource(sourceDocId);
+    const sourceAssets = (
+      db
+        .prepare('SELECT id, mime_type, data FROM document_assets WHERE doc_id = ?')
+        .all(sourceDocId) as Array<{ id: string; mime_type: string; data: Uint8Array }>
+    ).map((a) => ({ id: a.id, mimeType: a.mime_type, data: Buffer.from(a.data) }));
+    const keepLayout =
+      !params.contentText ||
+      params.contentText.replace(/\r\n/g, '\n').trim() ===
+        source.content_text.replace(/\r\n/g, '\n').trim();
+
     const newDocId = createDocumentRecordInternal({
       title: params.title ?? source.title,
       abstract: params.abstract ?? source.abstract,
       contentText: params.contentText ?? source.content_text,
       sourceFilename: source.source_filename,
       sourceMime: source.source_mime,
+      sourceSha256: source.source_sha256 || '',
+      layout: keepLayout ? source.layout : null,
+      pageCount: keepLayout ? source.page_count : 0,
+      layoutMode: keepLayout ? source.layout_mode : 'flow',
+      ingestionWarnings: keepLayout ? source.ingestion_warnings : [],
+      sourceFile: sourceFile
+        ? {
+            filename: sourceFile.filename,
+            mimeType: sourceFile.mime_type,
+            sha256: sourceFile.sha256_hash,
+            data: sourceFile.data,
+          }
+        : null,
+      assets: keepLayout ? sourceAssets : [],
       status: 'draft',
       statusReason: params.reason,
       version: nextVersion,

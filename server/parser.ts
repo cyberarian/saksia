@@ -1,12 +1,24 @@
 import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
-import JSZip from 'jszip';
-import { extractText } from 'unpdf';
-import type { CitationRecord, PrivacyMode } from '../src/types/provenance.ts';
+import type {
+  CitationRecord,
+  ExtractedAuthorHint,
+  ManuscriptLayout,
+  PrivacyMode,
+} from '../src/types/provenance.ts';
+import {
+  decodeEntities,
+  parseDocxLayout,
+  parseHtmlLayout,
+  parseJatsXmlLayout,
+  parseMarkdownOrTextLayout,
+  parsePdfLayout,
+  type ExtractedManuscriptMeta,
+  type StoredAssetInput,
+  type StructuredCitationHint,
+} from './layoutParser.ts';
 
 const MAX_DECODED_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_DOCX_ENTRIES = 2000;
-const MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_EXTRACTED_TEXT_CHARS = 500_000;
 
 export interface ParsedManuscriptResult {
@@ -14,8 +26,131 @@ export interface ParsedManuscriptResult {
   abstract: string;
   contentText: string;
   citations: Array<Omit<CitationRecord, 'doc_id'>>;
+  authors: ExtractedAuthorHint[];
+  keywords: string[];
   piiRedactionCount: number;
   extractionEngine: 'local-deterministic' | 'gemini-4-hydrogen';
+}
+
+export interface ExtractedManuscriptFile {
+  contentText: string;
+  layout: ManuscriptLayout;
+  assets: StoredAssetInput[];
+  extractedMeta: ExtractedManuscriptMeta;
+  structuredCitations: StructuredCitationHint[];
+  warnings: string[];
+  sourceSha256: string;
+  originalBuffer: Buffer | null;
+  resolvedMime: string;
+}
+
+function resolveFileMime(filename: string, providedMime: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
+  if (lower.endsWith('.xml')) return 'application/xml';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
+  if (lower.endsWith('.txt')) return 'text/plain';
+  return providedMime || 'text/plain';
+}
+
+function looksLikeJatsXml(text: string): boolean {
+  return /<article\b[^>]*>/i.test(text) && /<(?:front|article-meta|ref-list|contrib-group|sec)\b/i.test(text);
+}
+
+function looksLikeHtml(text: string): boolean {
+  return /<!doctype\s+html|<html\b|<body\b|<article\b|<table\b|<h[1-3]\b/i.test(text);
+}
+
+export async function extractManuscriptFromFile(params: {
+  filename: string;
+  mimeType: string;
+  base64Data?: string;
+  rawText?: string;
+}): Promise<ExtractedManuscriptFile> {
+  const { filename, mimeType, base64Data, rawText } = params;
+  const resolvedMime = resolveFileMime(filename, mimeType);
+  const lower = filename.toLowerCase();
+
+  // Pasted text path
+  if (rawText && rawText.trim().length > 0 && !base64Data) {
+    const trimmed = rawText.slice(0, MAX_EXTRACTED_TEXT_CHARS);
+    const buf = Buffer.from(trimmed, 'utf8');
+    const sourceSha256 = crypto.createHash('sha256').update(buf).digest('hex');
+
+    if (looksLikeJatsXml(trimmed)) {
+      const res = parseJatsXmlLayout(trimmed);
+      return { ...res, sourceSha256, originalBuffer: buf, resolvedMime: 'application/xml' };
+    }
+    if (lower.endsWith('.html') || lower.endsWith('.htm') || looksLikeHtml(trimmed)) {
+      const res = parseHtmlLayout(trimmed);
+      return { ...res, sourceSha256, originalBuffer: buf, resolvedMime: 'text/html' };
+    }
+    const format: 'markdown' | 'text' = lower.endsWith('.txt') ? 'text' : 'markdown';
+    const res = parseMarkdownOrTextLayout(trimmed, format);
+    return { ...res, sourceSha256, originalBuffer: buf, resolvedMime };
+  }
+
+  if (!base64Data) {
+    const fallback = (rawText || '').slice(0, MAX_EXTRACTED_TEXT_CHARS);
+    const buf = Buffer.from(fallback, 'utf8');
+    const sourceSha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    const res = parseMarkdownOrTextLayout(fallback, 'text');
+    return { ...res, sourceSha256, originalBuffer: null, resolvedMime };
+  }
+
+  const buffer = Buffer.from(base64Data, 'base64');
+  if (buffer.byteLength > MAX_DECODED_FILE_BYTES) {
+    throw new Error('Uploaded file exceeds the 10 MB maximum size limit.');
+  }
+  const sourceSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+
+  if (lower.endsWith('.pdf') || resolvedMime === 'application/pdf') {
+    const res = await parsePdfLayout(buffer);
+    return {
+      ...res,
+      sourceSha256,
+      originalBuffer: buffer,
+      resolvedMime: 'application/pdf',
+    };
+  }
+
+  if (lower.endsWith('.docx') || resolvedMime.includes('wordprocessingml')) {
+    const res = await parseDocxLayout(buffer);
+    return {
+      ...res,
+      sourceSha256,
+      originalBuffer: buffer,
+      resolvedMime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+  }
+
+  if (
+    lower.endsWith('.xml') ||
+    resolvedMime.includes('xml')
+  ) {
+    const xmlStr = buffer.toString('utf8').slice(0, MAX_EXTRACTED_TEXT_CHARS * 2);
+    const res = looksLikeJatsXml(xmlStr) ? parseJatsXmlLayout(xmlStr) : parseHtmlLayout(xmlStr);
+    return { ...res, sourceSha256, originalBuffer: buffer, resolvedMime: 'application/xml' };
+  }
+
+  if (lower.endsWith('.html') || lower.endsWith('.htm') || resolvedMime.includes('html')) {
+    const htmlStr = buffer.toString('utf8').slice(0, MAX_EXTRACTED_TEXT_CHARS * 2);
+    const res = parseHtmlLayout(htmlStr);
+    return { ...res, sourceSha256, originalBuffer: buffer, resolvedMime: 'text/html' };
+  }
+
+  const textStr = decodeEntities(buffer.toString('utf8')).slice(0, MAX_EXTRACTED_TEXT_CHARS);
+  if (looksLikeJatsXml(textStr)) {
+    const res = parseJatsXmlLayout(textStr);
+    return { ...res, sourceSha256, originalBuffer: buffer, resolvedMime: 'application/xml' };
+  }
+  const format: 'markdown' | 'text' = lower.endsWith('.txt') ? 'text' : 'markdown';
+  const res = parseMarkdownOrTextLayout(textStr, format);
+  return { ...res, sourceSha256, originalBuffer: buffer, resolvedMime };
 }
 
 export async function extractRawTextFromFile(params: {
@@ -24,92 +159,8 @@ export async function extractRawTextFromFile(params: {
   base64Data?: string;
   rawText?: string;
 }): Promise<string> {
-  const { filename, mimeType, base64Data, rawText } = params;
-  if (rawText && rawText.trim().length > 0 && !base64Data) {
-    return rawText.slice(0, MAX_EXTRACTED_TEXT_CHARS);
-  }
-
-  if (!base64Data) {
-    return (rawText || '').slice(0, MAX_EXTRACTED_TEXT_CHARS);
-  }
-
-  const buffer = Buffer.from(base64Data, 'base64');
-  if (buffer.byteLength > MAX_DECODED_FILE_BYTES) {
-    throw new Error('Uploaded file exceeds the 10 MB maximum size limit.');
-  }
-
-  const lower = filename.toLowerCase();
-
-  if (lower.endsWith('.pdf') || mimeType.includes('pdf')) {
-    const uint8 = new Uint8Array(buffer);
-    const result = await extractText(uint8, { mergePages: true });
-    const text = Array.isArray(result.text) ? result.text.join('\n\n') : String(result.text || '');
-    return text.trim().slice(0, MAX_EXTRACTED_TEXT_CHARS);
-  }
-
-  if (lower.endsWith('.docx') || mimeType.includes('wordprocessingml')) {
-    const zip = await JSZip.loadAsync(buffer);
-    const entries = Object.values(zip.files);
-    if (entries.length > MAX_DOCX_ENTRIES) {
-      throw new Error('Invalid DOCX archive: too many embedded entries.');
-    }
-
-    const docEntry = zip.file('word/document.xml');
-    if (!docEntry) {
-      throw new Error('Invalid DOCX archive: missing word/document.xml');
-    }
-
-    // Guard against compressed zip bombs before inflating XML into memory
-    const declaredSize = (docEntry as unknown as { _data?: { uncompressedSize?: number } })._data
-      ?.uncompressedSize;
-    if (typeof declaredSize === 'number' && declaredSize > MAX_DOCX_UNCOMPRESSED_BYTES) {
-      throw new Error('DOCX document content exceeds the 25 MB uncompressed limit.');
-    }
-
-    const docXml = await docEntry.async('string');
-    if (docXml.length > MAX_DOCX_UNCOMPRESSED_BYTES) {
-      throw new Error('DOCX document content exceeds the 25 MB uncompressed limit.');
-    }
-
-    const paragraphs = docXml
-      .replace(/<w:p\b[^>]*>/g, '\n')
-      .replace(/<w:tab\b[^>]*\/>/g, ' ')
-      .replace(/<w:br\b[^>]*\/>/g, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-    return paragraphs.slice(0, MAX_EXTRACTED_TEXT_CHARS);
-  }
-
-  if (
-    lower.endsWith('.html') ||
-    lower.endsWith('.htm') ||
-    lower.endsWith('.xml') ||
-    mimeType.includes('html') ||
-    mimeType.includes('xml')
-  ) {
-    const xmlStr = buffer.toString('utf8');
-    return xmlStr
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<\/(p|div|h1|h2|h3|h4|li|ref|sec|abstract|article-title)>/gi, '\n\n')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/[ \t]{2,}/g, ' ')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-      .slice(0, MAX_EXTRACTED_TEXT_CHARS);
-  }
-
-  return buffer.toString('utf8').trim().slice(0, MAX_EXTRACTED_TEXT_CHARS);
+  const res = await extractManuscriptFromFile(params);
+  return res.contentText;
 }
 
 export function sanitizePiiForExternalLookup(text: string): {
@@ -136,6 +187,22 @@ export function sanitizePiiForExternalLookup(text: string): {
   return { sanitized: out, redactionCount: count };
 }
 
+function markerMatchesToken(citationNum: number, bracketContent: string): boolean {
+  const cleaned = bracketContent.replace(/[\u2013\u2014]/g, '-');
+  const parts = cleaned.split(',').map((p) => p.trim());
+  for (const p of parts) {
+    const rangeMatch = p.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (rangeMatch) {
+      const start = Number.parseInt(rangeMatch[1], 10);
+      const end = Number.parseInt(rangeMatch[2], 10);
+      if (citationNum >= start && citationNum <= end && end - start <= 50) return true;
+    } else if (/^\d+$/.test(p) && Number.parseInt(p, 10) === citationNum) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function findClaimExcerpt(bodyText: string, marker: string, doi: string): string {
   const sentences = bodyText
     .replace(/\n+/g, ' ')
@@ -144,85 +211,219 @@ function findClaimExcerpt(bodyText: string, marker: string, doi: string): string
     .filter(Boolean);
 
   if (marker) {
-    const found = sentences.find((s) => s.includes(marker));
-    if (found) return found.slice(0, 260);
+    const numMatch = marker.match(/^\[(\d+)\]$/);
+    if (numMatch) {
+      const num = Number.parseInt(numMatch[1], 10);
+      const found = sentences.find((s) => {
+        const brackets = s.matchAll(/\[([\d,\s\-\u2013\u2014]+)\]/g);
+        for (const m of brackets) {
+          if (markerMatchesToken(num, m[1])) return true;
+        }
+        return false;
+      });
+      if (found) return found.slice(0, 280);
+    } else {
+      const found = sentences.find((s) => s.includes(marker));
+      if (found) return found.slice(0, 280);
+    }
   }
   if (doi) {
     const found = sentences.find((s) => s.toLowerCase().includes(doi.toLowerCase()));
-    if (found) return found.slice(0, 260);
+    if (found) return found.slice(0, 280);
   }
   return '';
+}
+
+function cleanExtractedDoi(raw: string): string {
+  let doi = raw
+    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
+    .replace(/^doi:\s*/i, '')
+    .trim();
+  // Trim trailing punctuation without breaking balanced parentheses (e.g. Wiley/SICI DOIs)
+  while (/[.,;\]]$/.test(doi)) {
+    doi = doi.slice(0, -1);
+  }
+  while (doi.endsWith(')')) {
+    const openCount = (doi.match(/\(/g) || []).length;
+    const closeCount = (doi.match(/\)/g) || []).length;
+    if (closeCount > openCount) doi = doi.slice(0, -1);
+    else break;
+  }
+  return doi;
+}
+
+function reconstructReferenceEntries(refBlock: string): string[] {
+  const rawLines = refBlock
+    .replace(/-\n([a-z0-9])/g, '$1')
+    .split('\n')
+    .map((l) => l.trim());
+
+  const entries: string[] = [];
+  let current = '';
+
+  const startsNewEntry = (line: string): boolean => {
+    if (/^\[\d+\]\s+/.test(line)) return true;
+    if (/^\d{1,3}\.\s+[A-Z]/.test(line)) return true;
+    if (/^[-*•]\s+/.test(line)) return true;
+    // APA / Harvard author-year start line when previous line looks finished
+    if (
+      current &&
+      /(?:https?:\/\/\S+|doi\.org\/\S+|\.\s*|\d+[–\-]\d+\.?)$/i.test(current) &&
+      /^[A-Z][a-zA-Z'’-]+,\s+[A-Z]\./.test(line)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  for (const line of rawLines) {
+    if (!line) {
+      if (current.length > 15) {
+        entries.push(current.trim());
+      }
+      current = '';
+      continue;
+    }
+    if (current && startsNewEntry(line)) {
+      if (current.length > 15) entries.push(current.trim());
+      current = line;
+    } else {
+      current = current ? `${current} ${line}` : line;
+    }
+  }
+  if (current.length > 15) entries.push(current.trim());
+  return entries.slice(0, 200);
 }
 
 export function parseManuscriptLocally(
   rawContent: string,
   fallbackTitle: string,
+  options?: {
+    extractedMeta?: ExtractedManuscriptMeta;
+    structuredCitations?: StructuredCitationHint[];
+  },
 ): ParsedManuscriptResult {
   const normalized = rawContent.replace(/\r\n/g, '\n').trim();
   const lines = normalized.split('\n').map((l) => l.trim());
+  const meta = options?.extractedMeta;
 
-  let title = fallbackTitle.replace(/\.(md|txt|pdf|docx|html|xml)$/i, '').slice(0, 240);
-  const firstHeading = lines.find(
-    (l) => l.startsWith('# ') || (l.length > 10 && l.length < 180 && !l.startsWith('[')),
-  );
-  if (firstHeading) {
-    title = firstHeading.replace(/^#+\s*/, '').trim().slice(0, 240);
+  let title =
+    meta?.title?.trim() ||
+    fallbackTitle.replace(/\.(md|markdown|txt|pdf|docx|html|htm|xml)$/i, '').slice(0, 240);
+  if (!meta?.title) {
+    const firstH1 = lines.find((l) => /^#\s+/.test(l));
+    const firstCandidate =
+      firstH1 ||
+      lines.find((l) => l.length > 10 && l.length < 200 && !l.startsWith('[') && !l.startsWith('http'));
+    if (firstCandidate) {
+      title = firstCandidate.replace(/^#+\s*/, '').trim().slice(0, 240);
+    }
   }
 
-  let abstract = '';
-  const abstractMatch = normalized.match(
-    /(?:^|\n)(?:#+\s*)?abstract\s*[:\n]+([\s\S]{30,900}?)(?=\n#+\s|\n1\.|\nIntroduction|\n\n)/i,
-  );
-  if (abstractMatch) {
-    abstract = abstractMatch[1].trim();
-  } else {
-    const bodyParagraph = lines.find(
-      (l) => l.length > 80 && !l.startsWith('#') && !l.startsWith('['),
+  let abstract = meta?.abstract?.trim() || '';
+  if (!abstract) {
+    const abstractMatch = normalized.match(
+      /(?:^|\n)(?:#+\s*)?(?:\d+\.\s*)?(?:abstract|abstrak|ringkasan|intisari|summary)\s*[:\n]+([\s\S]{30,1500}?)(?=\n#+\s|\n(?:keywords|kata kunci|index terms)\b|\n\d+\.\s+[A-Z]|\n(?:introduction|pendahuluan)\b|\n\n)/i,
     );
-    if (bodyParagraph) {
-      abstract = bodyParagraph.slice(0, 420);
+    if (abstractMatch) {
+      abstract = abstractMatch[1].replace(/\s+/g, ' ').trim();
+    } else {
+      const bodyParagraph = lines.find(
+        (l) => l.length > 80 && !l.startsWith('#') && !l.startsWith('[') && !l.startsWith('|'),
+      );
+      if (bodyParagraph) {
+        abstract = bodyParagraph.slice(0, 480);
+      }
     }
   }
 
   const refSectionMatch = normalized.match(
-    /(?:^|\n)(?:#+\s*)?(?:references|bibliography|daftar pustaka|works cited)\s*\n([\s\S]+)$/i,
+    /(?:^|\n)(?:#+\s*)?(?:(?:\d+|[IVX]+)\.\s*)?(?:references|bibliography|daftar pustaka|referensi|pustaka acuan|sumber pustaka|works cited)\s*:?\s*\n([\s\S]+)$/i,
   );
   const bodyPart = refSectionMatch ? normalized.slice(0, refSectionMatch.index) : normalized;
-  const refBlock = refSectionMatch ? refSectionMatch[1].trim() : '';
+  let refBlock = refSectionMatch ? refSectionMatch[1].trim() : '';
+  if (refBlock) {
+    const trailingCut = refBlock.match(
+      /\n(?:#+\s+)?(?:footnotes?|catatan kaki|appendix|lampiran|supplementary material|author contributions|funding|competing interests|conflicts? of interest|acknowledgments?)\b/i,
+    );
+    if (trailingCut && trailingCut.index !== undefined) {
+      refBlock = refBlock.slice(0, trailingCut.index).trim();
+    }
+    refBlock = refBlock
+      .split('\n')
+      .filter((l) => !/^\s*\[(?:fn|en):[^\]]+\]/i.test(l))
+      .join('\n')
+      .trim();
+  }
 
   const citations: Array<Omit<CitationRecord, 'doc_id'>> = [];
   const seenKeys = new Set<string>();
 
+  // Prefer structured citations when extracted directly from JATS XML <ref-list>
+  if (options?.structuredCitations && options.structuredCitations.length > 0) {
+    for (const sc of options.structuredCitations.slice(0, 200)) {
+      const doi = cleanExtractedDoi(sc.doi || '');
+      const key = doi.toLowerCase() || sc.parsed_title.toLowerCase() || sc.raw_text.toLowerCase();
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      citations.push({
+        id: `cit_${crypto.randomUUID().slice(0, 12)}`,
+        raw_text: sc.raw_text.slice(0, 400),
+        inline_marker: sc.inline_marker || `[${citations.length + 1}]`,
+        doi,
+        arxiv_id: sc.arxiv_id || '',
+        parsed_title: sc.parsed_title.slice(0, 300),
+        parsed_authors: sc.parsed_authors.slice(0, 240),
+        parsed_year: sc.parsed_year.slice(0, 16),
+        status: 'pending',
+        registry_source: '',
+        matched_title: '',
+        matched_authors: '',
+        matched_year: '',
+        matched_journal: sc.journal || '',
+        is_retracted: false,
+        claim_excerpt: findClaimExcerpt(bodyPart, sc.inline_marker, doi),
+        verification_notes:
+          'Extracted from structured JATS XML bibliography. Click "Run Live Registry Audit" to verify.',
+      });
+    }
+  }
+
   const parseReferenceLine = (line: string, index: number) => {
     const doiMatch = line.match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/);
-    const arxivMatch = line.match(/arXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)/i);
-    const markerMatch = line.match(/^(\[\d+\]|\d+\.)\s*/);
-    const yearMatch = line.match(/\b(19\d{2}|20[0-2]\d)\b/);
+    const arxivMatch = line.match(/(?:arXiv:\s*|arxiv\.org\/(?:abs|pdf)\/)(\d{4}\.\d{4,5}(?:v\d+)?)/i);
+    const markerMatch = line.match(/^(\[\d+\]|\d{1,3}\.)\s*/);
+    const yearMatch = line.match(/(?<!\d)(19\d{2}|20[0-2]\d)(?!\d)/);
 
     const marker = markerMatch ? markerMatch[1].replace(/\.$/, '') : `[${index + 1}]`;
-    const doi = doiMatch ? doiMatch[1].replace(/[.,;)\]]+$/, '') : '';
+    const doi = doiMatch ? cleanExtractedDoi(doiMatch[1]) : '';
     const arxivId = arxivMatch ? arxivMatch[1] : '';
 
     const cleaned = line
-      .replace(/^(\[\d+\]|\d+\.)\s*/, '')
-      .replace(/https?:\/\/doi\.org\/\S+/gi, '')
+      .replace(/^(\[\d+\]|\d{1,3}\.|[-*•])\s*/, '')
+      .replace(/https?:\/\/(?:dx\.)?doi\.org\/\S+/gi, '')
+      .replace(/\bdoi:\s*\S+/gi, '')
       .trim();
+
     let parsedTitle = '';
-    const afterYear = cleaned.match(/\(\d{4}[a-z]?\)\.\s*([^.]+(?:\.[^.]{5,80})?)/);
+    const afterYear = cleaned.match(/\((?:19|20)\d{2}[a-z]?\)\.\s*([^.]+(?:\.[^.]{5,80})?)/);
     if (afterYear) {
       parsedTitle = afterYear[1].trim();
     } else {
-      const quoted = cleaned.match(/["“]([^"”]{10,180})["”]/);
+      const quoted = cleaned.match(/["\u201C]([^"\u201D]{10,200})["\u201D]/);
       if (quoted) {
         parsedTitle = quoted[1].trim();
       } else {
         const parts = cleaned.split(/\.\s+/);
-        parsedTitle = parts.length > 1 ? parts[1].trim() : cleaned.slice(0, 120);
+        parsedTitle =
+          parts.length > 1
+            ? parts.find((p, i) => i >= 1 && p.trim().length >= 12)?.trim() || parts[1].trim()
+            : cleaned.slice(0, 140);
       }
     }
 
-    const parsedAuthors = cleaned.split(/\(\d{4}\)/)[0]?.split(/\.\s+/)[0]?.slice(0, 120) || '';
-    const key = doi || arxivId || parsedTitle.toLowerCase();
+    const parsedAuthors = cleaned.split(/\((?:19|20)\d{2}/)[0]?.split(/\.\s+/)[0]?.slice(0, 140) || '';
+    const key = doi.toLowerCase() || arxivId.toLowerCase() || parsedTitle.toLowerCase();
     if (!key || seenKeys.has(key)) return;
     seenKeys.add(key);
 
@@ -232,7 +433,7 @@ export function parseManuscriptLocally(
       inline_marker: marker.startsWith('[') ? marker : `[${marker}]`,
       doi,
       arxiv_id: arxivId,
-      parsed_title: parsedTitle.replace(/[.,]+$/, ''),
+      parsed_title: parsedTitle.replace(/[.,]+$/, '').slice(0, 300),
       parsed_authors: parsedAuthors.trim(),
       parsed_year: yearMatch ? yearMatch[1] : '',
       status: 'pending',
@@ -242,46 +443,45 @@ export function parseManuscriptLocally(
       matched_year: '',
       matched_journal: '',
       is_retracted: false,
-      claim_excerpt: findClaimExcerpt(bodyPart, marker, doi),
+      claim_excerpt: findClaimExcerpt(bodyPart, marker.startsWith('[') ? marker : `[${marker}]`, doi),
       verification_notes:
         'Extracted locally. Click "Run Live Registry Audit" to verify against Crossref, OpenAlex, and arXiv.',
     });
   };
 
-  if (refBlock) {
-    const refLines = refBlock
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 15)
-      .slice(0, 200);
-    refLines.forEach((line, idx) => parseReferenceLine(line, idx));
+  if (citations.length === 0 && refBlock) {
+    const entries = reconstructReferenceEntries(refBlock);
+    entries.forEach((entry, idx) => parseReferenceLine(entry, idx));
   }
 
+  // Catch standalone inline DOIs not already inside the reference list
   const allDois = [...normalized.matchAll(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/g)];
   allDois.slice(0, 200).forEach((m) => {
-    const doi = m[1].replace(/[.,;)\]]+$/, '');
-    if (!seenKeys.has(doi)) {
-      seenKeys.add(doi);
-      citations.push({
-        id: `cit_${crypto.randomUUID().slice(0, 12)}`,
-        raw_text: `Inline DOI reference: ${doi}`,
-        inline_marker: `[DOI-${citations.length + 1}]`,
-        doi,
-        arxiv_id: '',
-        parsed_title: '',
-        parsed_authors: '',
-        parsed_year: '',
-        status: 'pending',
-        registry_source: '',
-        matched_title: '',
-        matched_authors: '',
-        matched_year: '',
-        matched_journal: '',
-        is_retracted: false,
-        claim_excerpt: findClaimExcerpt(bodyPart, '', doi),
-        verification_notes: 'Standalone DOI extracted locally. Pending registry check.',
-      });
-    }
+    const doi = cleanExtractedDoi(m[1]);
+    const key = doi.toLowerCase();
+    if (!key || seenKeys.has(key)) return;
+    // Skip manuscript's own self-DOI if already recorded as paper identifier
+    if (meta?.doi && meta.doi.toLowerCase() === key && citations.length > 0) return;
+    seenKeys.add(key);
+    citations.push({
+      id: `cit_${crypto.randomUUID().slice(0, 12)}`,
+      raw_text: `Inline DOI reference: ${doi}`,
+      inline_marker: `[DOI-${citations.length + 1}]`,
+      doi,
+      arxiv_id: '',
+      parsed_title: '',
+      parsed_authors: '',
+      parsed_year: '',
+      status: 'pending',
+      registry_source: '',
+      matched_title: '',
+      matched_authors: '',
+      matched_year: '',
+      matched_journal: '',
+      is_retracted: false,
+      claim_excerpt: findClaimExcerpt(bodyPart, '', doi),
+      verification_notes: 'Standalone DOI extracted locally. Pending registry check.',
+    });
   });
 
   return {
@@ -289,6 +489,8 @@ export function parseManuscriptLocally(
     abstract,
     contentText: normalized,
     citations,
+    authors: meta?.authors || [],
+    keywords: meta?.keywords || [],
     piiRedactionCount: 0,
     extractionEngine: 'local-deterministic',
   };
@@ -298,9 +500,14 @@ export async function parseManuscript(params: {
   rawContent: string;
   fallbackTitle: string;
   privacyMode: PrivacyMode;
+  extractedMeta?: ExtractedManuscriptMeta;
+  structuredCitations?: StructuredCitationHint[];
 }): Promise<ParsedManuscriptResult> {
-  const { rawContent, fallbackTitle, privacyMode } = params;
-  const localResult = parseManuscriptLocally(rawContent, fallbackTitle);
+  const { rawContent, fallbackTitle, privacyMode, extractedMeta, structuredCitations } = params;
+  const localResult = parseManuscriptLocally(rawContent, fallbackTitle, {
+    extractedMeta,
+    structuredCitations,
+  });
 
   if (privacyMode === 'local') {
     return localResult;
@@ -408,6 +615,8 @@ export async function parseManuscript(params: {
     abstract: (parsed.abstract || localResult.abstract).slice(0, 2000),
     contentText: localResult.contentText,
     citations: citations.length > 0 ? citations : localResult.citations,
+    authors: localResult.authors,
+    keywords: localResult.keywords,
     piiRedactionCount: redactionCount,
     extractionEngine: 'gemini-4-hydrogen',
   };

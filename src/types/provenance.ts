@@ -137,12 +137,165 @@ export interface ProvenanceDensityBreakdown {
   hasValidSignature: boolean;
 }
 
+export type LayoutMode = 'flow' | 'structured' | 'two-column' | 'paginated';
+
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
+
+export interface InlineRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  superscript?: boolean;
+  subscript?: boolean;
+  code?: boolean;
+  href?: string;
+  color?: string;
+  footnoteRef?: string;
+}
+
+export interface TableCellBlock {
+  runs: InlineRun[];
+  paragraphs?: Array<{
+    align?: TextAlign;
+    runs: InlineRun[];
+  }>;
+  colSpan?: number;
+  rowSpan?: number;
+  isHeader?: boolean;
+  align?: TextAlign;
+  bgColor?: string;
+}
+
+export interface TableRowBlock {
+  cells: TableCellBlock[];
+  isHeader?: boolean;
+}
+
+export interface ListItemBlock {
+  level: number;
+  ordered: boolean;
+  marker?: string;
+  runs: InlineRun[];
+}
+
+export interface FootnoteBlock {
+  id: string;
+  label: string;
+  runs: InlineRun[];
+}
+
+export type LayoutBlock =
+  | {
+      type: 'heading';
+      level: 1 | 2 | 3 | 4 | 5 | 6;
+      align?: TextAlign;
+      spaceBeforePt?: number;
+      runs: InlineRun[];
+    }
+  | {
+      type: 'paragraph';
+      align?: TextAlign;
+      indentLeftPt?: number;
+      firstLineIndentPt?: number;
+      spaceBeforePt?: number;
+      spaceAfterPt?: number;
+      runs: InlineRun[];
+    }
+  | {
+      type: 'blockquote';
+      runs: InlineRun[];
+    }
+  | {
+      type: 'list';
+      ordered: boolean;
+      items: ListItemBlock[];
+    }
+  | {
+      type: 'table';
+      caption?: string;
+      rows: TableRowBlock[];
+    }
+  | {
+      type: 'code';
+      language?: string;
+      text: string;
+    }
+  | {
+      type: 'image';
+      assetId: string;
+      mimeType: string;
+      alt?: string;
+      caption?: string;
+      widthPx?: number;
+      heightPx?: number;
+      align?: TextAlign;
+    }
+  | {
+      type: 'hr';
+    }
+  | {
+      type: 'page_break';
+    }
+  | {
+      type: 'footnotes';
+      items: FootnoteBlock[];
+    };
+
+export interface LayoutPage {
+  pageNumber: number;
+  widthPt?: number;
+  heightPt?: number;
+  marginsPt?: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  columnLayout?: 'single' | 'two-column';
+  blocks: LayoutBlock[];
+  columnBlocks?: {
+    fullWidthTop: LayoutBlock[];
+    left: LayoutBlock[];
+    right: LayoutBlock[];
+    fullWidthBottom: LayoutBlock[];
+  };
+}
+
+export interface ManuscriptLayout {
+  version: 1;
+  format: 'pdf' | 'docx' | 'html' | 'jats-xml' | 'markdown' | 'text';
+  mode: LayoutMode;
+  pageCount: number;
+  stats: {
+    headings: number;
+    paragraphs: number;
+    tables: number;
+    lists: number;
+    images: number;
+    footnotes: number;
+  };
+  pages: LayoutPage[];
+}
+
+export interface ExtractedAuthorHint {
+  name: string;
+  orcid: string;
+  affiliation: string;
+  ror_id?: string;
+}
+
 export interface DocumentSummary {
   id: string;
   title: string;
   abstract: string;
   source_filename: string;
   source_mime: string;
+  source_sha256?: string;
+  has_source_file?: boolean;
+  page_count?: number;
+  layout_mode?: LayoutMode;
   sha256_hash: string;
   status: DocumentStatus;
   status_reason: string;
@@ -176,6 +329,8 @@ export interface RevisionNode {
 
 export interface DocumentDetail extends DocumentSummary {
   content_text: string;
+  layout: ManuscriptLayout | null;
+  ingestion_warnings: string[];
   contributors: ContributorRecord[];
   ai_disclosures: AiDisclosureRecord[];
   citations: CitationRecord[];

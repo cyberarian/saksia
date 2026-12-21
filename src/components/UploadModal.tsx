@@ -22,13 +22,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [rawText, setRawText] = useState('');
   const [privacyMode, setPrivacyMode] = useState<PrivacyMode>('local');
   const [runRegistryAudit, setRunRegistryAudit] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const loadSelectedFile = (file: File | undefined) => {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
       setError(
@@ -37,7 +37,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           'Ukuran berkas melebihi batas maksimum unggahan 10 MB.',
         ),
       );
-      e.target.value = '';
       setBase64Data(undefined);
       return;
     }
@@ -53,6 +52,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       setBase64Data(b64);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      e.target.value = '';
+    }
+    loadSelectedFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -172,7 +180,23 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           </div>
 
           {inputMode === 'file' ? (
-            <label className="block border border-dashed border-neutral-300 dark:border-[#404040] hover:border-[#00a663] dark:hover:border-[#00dc82] rounded-[8px] p-6 text-center bg-neutral-50/70 dark:bg-[#0a0a0a] transition-colors cursor-pointer">
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                loadSelectedFile(e.dataTransfer.files?.[0]);
+              }}
+              className={`block border border-dashed rounded-[8px] p-6 text-center transition-colors cursor-pointer ${
+                isDragging
+                  ? 'border-[#00dc82] bg-[#e6fbf2] dark:bg-[#091f16]'
+                  : 'border-neutral-300 dark:border-[#404040] hover:border-[#00a663] dark:hover:border-[#00dc82] bg-neutral-50/70 dark:bg-[#0a0a0a]'
+              }`}
+            >
               <input
                 type="file"
                 accept=".pdf,.docx,.md,.markdown,.html,.htm,.xml,.txt"
@@ -184,16 +208,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 {base64Data
                   ? filename
                   : t(
-                      'Select PDF, DOCX, Markdown, HTML, or JATS XML',
-                      'Pilih PDF, DOCX, Markdown, HTML, atau JATS XML',
+                      'Drop or select PDF, DOCX, Markdown, HTML, or JATS XML',
+                      'Seret atau pilih PDF, DOCX, Markdown, HTML, atau JATS XML',
                     )}
               </div>
               <div className="text-xs text-neutral-500 dark:text-[#737373] mt-1">
                 {base64Data
-                  ? t(`Ready to extract (${mimeType})`, `Siap diekstrak (${mimeType})`)
+                  ? t(`Ready to extract with layout preserved (${mimeType})`, `Siap diekstrak dengan tata letak terjaga (${mimeType})`)
                   : t(
-                      'Text and bibliography references are extracted server-side',
-                      'Teks dan daftar pustaka diekstrak di peladen',
+                      'Preserves original file, columns, tables, figures, footnotes, and bibliography',
+                      'Menjaga berkas asli, kolom, tabel, gambar, catatan kaki, dan daftar pustaka',
                     )}
               </div>
             </label>

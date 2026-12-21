@@ -10,7 +10,9 @@ import {
   createRevisionFromDocument,
   deleteDocument,
   getCitations,
+  getDocumentAsset,
   getDocumentDetail,
+  getDocumentSource,
   getOrCreateSigningKey,
   listDocuments,
   replaceAiDisclosures,
@@ -31,7 +33,7 @@ import {
   performIndonesianLookup,
 } from './server/indonesia.ts';
 import { verifyOjsEndpoint } from './server/ojs.ts';
-import { extractRawTextFromFile, parseManuscript } from './server/parser.ts';
+import { extractManuscriptFromFile, parseManuscript } from './server/parser.ts';
 import {
   isValidOrcid,
   normalizeOrcid,
@@ -46,7 +48,14 @@ import {
 const PORT = 3000;
 const MAX_ARRAY_ITEMS = 200;
 const DOC_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+const ASSET_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const SAFE_HOST_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+const SAFE_RASTER_ASSET_MIMES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
 
 const ALLOWED_DOC_STATUSES: ReadonlySet<string> = new Set([
   'draft',
@@ -277,14 +286,14 @@ app.post('/api/documents/ingest', ingestLimiter, async (req, res) => {
     const privacyMode: PrivacyMode = body.privacyMode === 'gemini' ? 'gemini' : 'local';
     const runRegistryAudit = body.runRegistryAudit !== false;
 
-    const extractedText = await extractRawTextFromFile({
+    const extracted = await extractManuscriptFromFile({
       filename,
       mimeType,
       base64Data,
       rawText,
     });
 
-    if (!extractedText || extractedText.trim().length < 20) {
+    if (!extracted.contentText || extracted.contentText.trim().length < 20) {
       res
         .status(400)
         .json({ error: 'Extracted document text is empty or too short (minimum 20 characters).' });
@@ -292,9 +301,11 @@ app.post('/api/documents/ingest', ingestLimiter, async (req, res) => {
     }
 
     const parsed = await parseManuscript({
-      rawContent: extractedText,
+      rawContent: extracted.contentText,
       fallbackTitle: filename,
       privacyMode,
+      extractedMeta: extracted.extractedMeta,
+      structuredCitations: extracted.structuredCitations,
     });
 
     const docId = createDocumentRecord({
@@ -302,11 +313,43 @@ app.post('/api/documents/ingest', ingestLimiter, async (req, res) => {
       abstract: parsed.abstract,
       contentText: parsed.contentText,
       sourceFilename: filename,
-      sourceMime: mimeType,
+      sourceMime: extracted.resolvedMime,
+      sourceSha256: extracted.sourceSha256,
+      layout: extracted.layout,
+      pageCount: extracted.layout.pageCount,
+      layoutMode: extracted.layout.mode,
+      ingestionWarnings: extracted.warnings,
+      sourceFile: extracted.originalBuffer
+        ? {
+            filename,
+            mimeType: extracted.resolvedMime,
+            sha256: extracted.sourceSha256,
+            data: extracted.originalBuffer,
+          }
+        : null,
+      assets: extracted.assets,
       status: 'draft',
       statusReason: `Ingested via ${parsed.extractionEngine}`,
       privacyMode,
     });
+
+    // Pre-populate contributors only when clearly extracted from structured metadata (JATS/HTML/DOCX/PDF)
+    if (parsed.authors.length > 0) {
+      const initialContribs = parsed.authors
+        .filter((a) => a.name.trim().length > 1)
+        .slice(0, 25)
+        .map((a, idx) => ({
+          id: `contrib_init_${idx + 1}`,
+          name: a.name.trim().slice(0, 160),
+          orcid: isValidOrcid(a.orcid) ? normalizeOrcid(a.orcid) : '',
+          ror_id: (a.ror_id || '').slice(0, 64),
+          affiliation: (a.affiliation || '').slice(0, 240),
+          credit_roles: [],
+        }));
+      if (initialContribs.length > 0) {
+        replaceContributors(docId, initialContribs);
+      }
+    }
 
     if (parsed.citations.length > 0) {
       replaceCitations(docId, parsed.citations, undefined, { trustIncomingAudit: true });
@@ -326,6 +369,9 @@ app.post('/api/documents/ingest', ingestLimiter, async (req, res) => {
       document: detail,
       extractionEngine: parsed.extractionEngine,
       piiRedactionCount: parsed.piiRedactionCount,
+      pageCount: extracted.layout.pageCount,
+      layoutMode: extracted.layout.mode,
+      warnings: extracted.warnings,
     });
   } catch (err) {
     res.status(500).json({
@@ -568,6 +614,57 @@ app.get('/api/documents/:id/qr', async (req, res) => {
   }
 });
 
+app.get('/api/documents/:id/source-file', (req, res) => {
+  const id = validateDocId(req, res);
+  if (!id) return;
+  try {
+    const source = getDocumentSource(id);
+    if (!source) {
+      res.status(404).json({ error: 'Original source file not archived for this document.' });
+      return;
+    }
+    const safeName = sanitizeArchiveFilename(source.filename, 'manuscript.bin');
+    const forceDownload = req.query.download === '1' || req.query.download === 'true';
+    const isPdf = source.mime_type === 'application/pdf';
+    // Only allow inline display for PDFs; force download + sandbox for HTML/XML/DOCX to prevent script execution
+    const disposition = isPdf && !forceDownload ? 'inline' : 'attachment';
+    res.setHeader('Content-Type', isPdf ? 'application/pdf' : source.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!isPdf) {
+      res.setHeader('Content-Security-Policy', 'sandbox');
+    }
+    res.send(source.data);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to serve source file' });
+  }
+});
+
+app.get('/api/documents/:id/assets/:assetId', (req, res) => {
+  const id = validateDocId(req, res);
+  if (!id) return;
+  const assetId = req.params.assetId;
+  if (!assetId || !ASSET_ID_RE.test(assetId)) {
+    res.status(400).json({ error: 'Invalid asset identifier' });
+    return;
+  }
+  try {
+    const asset = getDocumentAsset(id, assetId);
+    if (!asset || !SAFE_RASTER_ASSET_MIMES.has(asset.mime_type)) {
+      res.status(404).json({ error: 'Asset not found' });
+      return;
+    }
+    res.setHeader('Content-Type', asset.mime_type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(asset.data);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to serve asset' });
+  }
+});
+
 app.get('/api/documents/:id/export-crate', exportLimiter, async (req, res) => {
   const id = validateDocId(req, res);
   if (!id) return;
@@ -577,8 +674,9 @@ app.get('/api/documents/:id/export-crate', exportLimiter, async (req, res) => {
       res.status(404).json({ error: 'Document not found' });
       return;
     }
+    const sourceFile = getDocumentSource(id);
     const verifyUrl = `${getBaseUrl(req)}/verify/${encodeURIComponent(doc.id)}`;
-    const zipBuf = await buildRoCrateZipBundle(doc, verifyUrl);
+    const zipBuf = await buildRoCrateZipBundle(doc, verifyUrl, sourceFile);
     const safeDownloadName = sanitizeArchiveFilename(
       `saksia-rocrate-${doc.id}-v${doc.version}.zip`,
       'saksia-rocrate.zip',
