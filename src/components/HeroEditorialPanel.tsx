@@ -102,6 +102,31 @@ export const HeroEditorialPanel: React.FC<HeroEditorialPanelProps> = ({ onIngest
           runRegistryAudit,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (res.status === 404) {
+          throw new Error(
+            t(
+              'Manuscript review requires the full Node.js server (server.ts). This static/serverless deployment does not include /api/documents/ingest.',
+              'Pemeriksaan naskah memerlukan server Node.js penuh (server.ts). Deployment ini tidak menyediakan endpoint /api/documents/ingest.',
+            ),
+          );
+        }
+        if (res.status === 413) {
+          throw new Error(
+            t(
+              'This file exceeds the server upload size limit. Please upload a smaller file.',
+              'Ukuran berkas melebihi batas unggah server. Silakan unggah berkas yang lebih kecil.',
+            ),
+          );
+        }
+        throw new Error(
+          t(
+            `Server returned an unexpected response (HTTP ${res.status}).`,
+            `Server mengembalikan respons yang tidak valid (HTTP ${res.status}).`,
+          ),
+        );
+      }
       const data = (await res.json()) as {
         error?: string;
         document?: { id: string };
